@@ -1,0 +1,345 @@
+import { describe, expect, it } from "vitest";
+
+import { appAcceptance } from "../app-acceptance-data";
+import { getFerroSceneRect, handleFerroPanelAction } from "../app-composition";
+import { appSchema } from "../app-schema";
+import {
+  analyzeFerroAudio,
+  FERRO_SILENT,
+  getFerroBeatLevels,
+  getFerroBeatsPerLoop,
+  resolveFerroAudioLevels,
+  sampleFerroEnvelope,
+  smoothFerroEnvelope,
+} from "./ferro-audio";
+import { getFerroPreviewBacking } from "./ferro-canvas";
+import { getFerroExportSupersample } from "./ferro-export";
+import {
+  FERRO_DEFAULTS,
+  FERRO_QUALITY,
+  FERRO_RANGES,
+  FERRO_TARGETS as T,
+  readFerroColor,
+  readFerroParams,
+  readFerroPose,
+  type FerroParams,
+} from "./ferro-params";
+import { describeFerroSubject, getFerroSubjectAsset } from "./ferro-media";
+import { ferroPipelineRegistration } from "./ferro-pipeline";
+import { getFerroSubjectKey, getFerroSubjectSize } from "./ferro-subject";
+import {
+  FERRO_BACKDROP_ACTIONS,
+  FERRO_PRESET_ACTIONS,
+  FERRO_SHAPE_PRESET_ACTIONS,
+  getFerroBackdropColor,
+  getFerroPresetValues,
+} from "./ferro-presets";
+import { getFerroExtentRadius, getFerroFitDistance } from "./ferro-scene";
+import { getFerroLoopClock } from "./ferro-timeline";
+
+type Check = () => void;
+
+function paramsWith(values: Record<string, unknown>): FerroParams {
+  return readFerroParams(values);
+}
+
+const sliderKeys: Readonly<Record<string, keyof typeof FERRO_RANGES>> = {
+  [T.size]: "size",
+  [T.wobble]: "wobble",
+  [T.frequency]: "frequency",
+  [T.detail]: "detail",
+  [T.morph]: "morph",
+  [T.lobes]: "lobes",
+  [T.dropletCount]: "dropletCount",
+  [T.dropletSize]: "dropletSize",
+  [T.dropletSpread]: "dropletSpread",
+  [T.spikeAmount]: "spikeAmount",
+  [T.spikeCount]: "spikeCount",
+  [T.spikeHeight]: "spikeHeight",
+  [T.spikeSharpness]: "spikeSharpness",
+  [T.spikeSoftness]: "spikeSoftness",
+  [T.meltArms]: "meltArms",
+  [T.meltArmLength]: "meltArmLength",
+  [T.meltBulbs]: "meltBulbs",
+  [T.meltDrips]: "meltDrips",
+  [T.meltHoles]: "meltHoles",
+  [T.meltHoleSize]: "meltHoleSize",
+  [T.meltThickness]: "meltThickness",
+  [T.meltIrregularity]: "meltIrregularity",
+  [T.meltPieces]: "meltPieces",
+  [T.meltSeed]: "meltSeed",
+  [T.thornStrokes]: "thornStrokes",
+  [T.thornLength]: "thornLength",
+  [T.thornCurl]: "thornCurl",
+  [T.thornThickness]: "thornThickness",
+  [T.thornSharpness]: "thornSharpness",
+  [T.thornSideThorns]: "thornSideThorns",
+  [T.thornDroplets]: "thornDroplets",
+  [T.thornWrap]: "thornWrap",
+  [T.thornScribble]: "thornScribble",
+  [T.wrapHeight]: "wrapHeight",
+  [T.wrapRadius]: "wrapRadius",
+  [T.wrapTiers]: "wrapTiers",
+  [T.wrapTurns]: "wrapTurns",
+  [T.wrapBarbs]: "wrapBarbs",
+  [T.wrapDrips]: "wrapDrips",
+  [T.wrapDroplets]: "wrapDroplets",
+  [T.wrapThickness]: "wrapThickness",
+  [T.wrapGap]: "wrapGap",
+  [T.wrapSeed]: "wrapSeed",
+  [T.wrapSubjectSize]: "wrapSubjectSize",
+  [T.thornSeed]: "thornSeed",
+  [T.spikeCoverage]: "spikeCoverage",
+  [T.magnetAngle]: "magnetAngle",
+  [T.spikeJitter]: "spikeJitter",
+  [T.spikeMotion]: "spikeMotion",
+  [T.bpm]: "bpm",
+  [T.sensitivity]: "sensitivity",
+  [T.smoothing]: "smoothing",
+  [T.distance]: "distance",
+  [T.fov]: "fov",
+  [T.spin]: "spin",
+  [T.gloss]: "gloss",
+  [T.keyLight]: "keyLight",
+  [T.rimLight]: "rimLight",
+  [T.grain]: "grain",
+};
+
+function sliderCheck(target: string): Check {
+  return () => {
+    const key = sliderKeys[target];
+    const range = FERRO_RANGES[key];
+    const atMin = paramsWith({ [target]: range.min }) as unknown as Record<string, number>;
+    const atMax = paramsWith({ [target]: range.max }) as unknown as Record<string, number>;
+    expect(atMax[key]).not.toBe(atMin[key]);
+    const clamped = paramsWith({ [target]: range.max * 10 }) as unknown as Record<string, number>;
+    expect(clamped[key]).toBe(atMax[key]);
+  };
+}
+
+function fakeAudioBuffer(seconds: number, sampleRate: number): AudioBuffer {
+  const length = Math.floor(seconds * sampleRate);
+  const data = new Float32Array(length);
+  for (let i = 0; i < length; i += 1) {
+    const t = i / sampleRate;
+    const kick = t % 0.5 < 0.12 ? Math.sin(2 * Math.PI * 60 * t) * Math.exp(-(t % 0.5) * 20) : 0;
+    data[i] = kick + 0.02 * Math.sin(2 * Math.PI * 900 * t);
+  }
+  return {
+    duration: seconds,
+    getChannelData: () => data,
+    length,
+    numberOfChannels: 1,
+    sampleRate,
+  } as unknown as AudioBuffer;
+}
+
+const schemaControls = (appSchema.panels.controls?.sections ?? []).flatMap((section) =>
+  Object.values(section.controls),
+);
+const optionValues = (target: string) =>
+  schemaControls
+    .filter((control) => control.target === target)
+    .flatMap((control) =>
+      "options" in control && Array.isArray(control.options)
+        ? control.options.map((option: { value: string }) => option.value)
+        : [],
+    );
+
+const checks: Record<string, Check> = {
+  "ferro.mode": () => {
+    expect(paramsWith({ [T.mode]: "pool" }).mode).toBe("pool");
+    expect(paramsWith({ [T.mode]: "melt" }).mode).toBe("melt");
+    expect(paramsWith({ [T.mode]: "thorns" }).mode).toBe("thorns");
+    expect(paramsWith({ [T.mode]: "wrap" }).mode).toBe("wrap");
+    expect(paramsWith({ [T.mode]: "blob" }).mode).toBe("blob");
+    expect(paramsWith({ [T.mode]: "other" }).mode).toBe(FERRO_DEFAULTS.mode);
+  },
+  "ferro.presets": () => {
+    const states = FERRO_PRESET_ACTIONS.map(({ value }) => getFerroPresetValues(value));
+    expect(states.every(Boolean)).toBe(true);
+    expect(new Set(states.map((state) => JSON.stringify(state))).size).toBe(FERRO_PRESET_ACTIONS.length);
+    const commands: unknown[] = [];
+    handleFerroPanelAction({
+      action: { label: "Half Spikes", value: "preset.half" },
+      dispatch: (command: unknown) => commands.push(command),
+    } as unknown as Parameters<typeof handleFerroPanelAction>[0]);
+    expect(commands).toEqual([
+      expect.objectContaining({ type: "controls.apply", values: getFerroPresetValues("preset.half") }),
+    ]);
+    expect(getFerroPresetValues("preset.half")?.[T.spikeCoverage]).toBe(42);
+  },
+  "ferro.audio-enabled": () => {
+    const on = paramsWith({ [T.audioEnabled]: true, [T.audioSource]: "beat" });
+    const off = paramsWith({ [T.audioEnabled]: false });
+    const input = { durationSeconds: 4, envelope: null, live: null, progress: 0.02, timeSeconds: 0.08 };
+    expect(resolveFerroAudioLevels({ ...input, params: off })).toEqual(FERRO_SILENT);
+    expect(resolveFerroAudioLevels({ ...input, params: on }).bass).toBeGreaterThan(0.2);
+  },
+  "ferro.audio-source": () => {
+    expect(optionValues(T.audioSource)).toEqual(["file", "mic", "beat"]);
+    const input = {
+      durationSeconds: 4,
+      envelope: null,
+      live: { bass: 0.9, level: 0.5, mids: 0.4 },
+      progress: 0.5,
+      timeSeconds: 2,
+    };
+    const mic = resolveFerroAudioLevels({ ...input, params: paramsWith({ [T.audioEnabled]: true, [T.audioSource]: "mic" }) });
+    const file = resolveFerroAudioLevels({ ...input, params: paramsWith({ [T.audioEnabled]: true, [T.audioSource]: "file" }) });
+    expect(mic.bass).toBeCloseTo(0.9);
+    expect(file).toEqual(FERRO_SILENT);
+  },
+  "ferro.audio-file": () => {
+    const envelope = analyzeFerroAudio(fakeAudioBuffer(2, 8_000));
+    expect(envelope.bass.length).toBe(120);
+    expect(sampleFerroEnvelope(envelope, 0.03).bass).toBeGreaterThan(sampleFerroEnvelope(envelope, 0.35).bass);
+    const smoothed = smoothFerroEnvelope(envelope, 0.9);
+    expect(smoothFerroEnvelope(envelope, 0.9)).toBe(smoothed);
+    const levels = resolveFerroAudioLevels({
+      durationSeconds: 4,
+      envelope,
+      live: null,
+      params: paramsWith({ [T.audioEnabled]: true, [T.audioSource]: "file" }),
+      progress: 0.01,
+      timeSeconds: 0.04,
+    });
+    expect(levels.bass).toBeGreaterThan(0);
+  },
+  "ferro.auto-rotate": () => {
+    expect(paramsWith({ [T.autoRotate]: true }).autoRotate).toBe(true);
+    expect(paramsWith({}).autoRotate).toBe(false);
+  },
+  "ferro.quality": () => {
+    expect(optionValues(T.quality)).toEqual(["draft", "balanced", "high"]);
+    expect(getFerroPreviewBacking(1920, 1080, 2, FERRO_QUALITY.balanced.pixelScale)).toEqual({
+      height: 1620,
+      width: 2880,
+    });
+    expect(paramsWith({ [T.quality]: "high" }).quality).toBe("high");
+  },
+  "ferro.color": () => {
+    expect(paramsWith({ [T.fluidColor]: { hex: "#1ed760" } }).fluidColor).toBe("#1ED760");
+    expect(readFerroColor("nope", "#0A0A0C")).toBe("#0A0A0C");
+  },
+  "ferro.rim-color": () => {
+    expect(paramsWith({ [T.rimColor]: "#FF0000" }).rimColor).toBe("#FF0000");
+  },
+  "ferro.wrap-subject": () => {
+    const base = {
+      assetKind: "image",
+      fileName: "cut-out.png",
+      id: "m1",
+      layerId: "l1",
+      lifecycle: "ready",
+      mimeType: "image/png",
+      resourceRef: "res-1",
+      sourceTarget: T.wrapSubject,
+    };
+    const asset = getFerroSubjectAsset([base as never]);
+    expect(describeFerroSubject(asset)).toBe("cut-out.png:r0");
+    const turned = getFerroSubjectAsset([{ ...base, transform: { flipHorizontal: true, rotationDeg: 90 } } as never]);
+    expect(describeFerroSubject(turned)).toBe("cut-out.png:r90:h");
+    expect(asset && turned && getFerroSubjectKey(asset) !== getFerroSubjectKey(turned)).toBe(true);
+    expect(getFerroSubjectSize(400, 1000, 90)).toEqual({ height: 400, width: 1000 });
+    expect(getFerroSubjectSize(4000, 1000, 0).width).toBe(2048);
+    expect(getFerroSubjectAsset([{ ...base, sourceTarget: T.audioFile } as never])).toBeNull();
+    expect(describeFerroSubject(null)).toBe("none");
+  },
+  "ferro.wrap-layer": () => {
+    expect(optionValues(T.wrapLayer)).toEqual(["all", "front", "back"]);
+    expect(paramsWith({ [T.wrapLayer]: "front" }).wrapLayer).toBe("front");
+    expect(paramsWith({ [T.wrapLayer]: "nope" }).wrapLayer).toBe("all");
+  },
+  "ferro.backdrop": () => {
+    expect(FERRO_BACKDROP_ACTIONS.map(({ value }) => getFerroBackdropColor(value))).toEqual([
+      "#F2EEEA",
+      "#D9D9D6",
+      "#1ED760",
+      "#0B0B0B",
+    ]);
+  },
+  "stage.orbit": () => {
+    expect(readFerroPose({ position: [1, 2, 3], up: [0, 1, 0] }).position).toEqual([1, 2, 3]);
+    expect(readFerroPose({ position: [0, 0, 0], up: [0, 1, 0] }).position).toEqual([0, 0, 5]);
+    const spiky = paramsWith({ [T.spikeAmount]: 1, [T.spikeHeight]: 0.9 });
+    expect(getFerroExtentRadius(spiky)).toBeGreaterThan(getFerroExtentRadius(paramsWith({})));
+    expect(getFerroFitDistance(1, Math.PI / 12)).toBeGreaterThan(4);
+  },
+  "output.background-inclusion": () => {
+    expect(schemaControls.filter((control) => control.target === T.includeBackground)).toHaveLength(1);
+  },
+  "output.background-color": () => {
+    expect(readFerroColor("#f4f4f2", "#000000")).toBe("#F4F4F2");
+  },
+  "output.image-format": () => {
+    expect(optionValues("export.image.format")).toEqual(expect.arrayContaining(["png", "jpg"]));
+  },
+  "output.image-resolution": () => {
+    expect(optionValues("export.image.resolution")).toEqual(expect.arrayContaining(["2k", "4k", "8k"]));
+  },
+  "output.image-export": () => {
+    expect(getFerroExportSupersample(2048, 1152, 16384)).toBe(2);
+    expect(getFerroExportSupersample(8192, 4608, 16384)).toBe(1);
+  },
+  "output.video-format": () => {
+    expect(optionValues("export.video.format")).toEqual(expect.arrayContaining(["mp4", "webm"]));
+  },
+  "output.video-resolution": () => {
+    expect(optionValues("export.video.resolution")).toEqual(expect.arrayContaining(["current", "4k"]));
+  },
+  "output.video-export": () => {
+    expect(getFerroBeatsPerLoop(4, 120)).toBe(8);
+    expect(getFerroBeatLevels(0, 4, 120)).toEqual(getFerroBeatLevels(1, 4, 120));
+  },
+  "stage.timeline": () => {
+    expect(getFerroLoopClock(4, 4).progress).toBe(0);
+    expect(getFerroLoopClock(1, 4).progress).toBe(0.25);
+    expect(getFerroLoopClock(3, 6).progress).toBe(0.5);
+  },
+  "stage.viewport": () => {
+    const drag = ferroPipelineRegistration.interactionInvalidation.find(
+      (entry) => entry.interaction === "viewport-drag",
+    );
+    expect(drag?.invalidates).toEqual([]);
+  },
+  "stage.viewport-zoom": () => {
+    const zoom = ferroPipelineRegistration.interactionInvalidation.find(
+      (entry) => entry.interaction === "viewport-zoom",
+    );
+    expect(zoom?.invalidates).toEqual([]);
+  },
+  "stage.infinity-mode": () => {
+    expect(getFerroSceneRect(1920, 1080)).toEqual({ height: 1080, width: 1920, x: -960, y: -540 });
+  },
+  "output.infinity-export": () => {
+    expect(getFerroSceneRect(1080, 1350)).toEqual({ height: 1350, width: 1080, x: -540, y: -675 });
+  },
+  "output.infinity-video-export": () => {
+    const rect = getFerroSceneRect(1280, 720);
+    expect(rect.x + rect.width / 2).toBe(0);
+  },
+};
+
+for (const target of Object.keys(sliderKeys)) checks[`ferro.${target}`] = sliderCheck(target);
+
+describe("ferrofluid product behaviour", () => {
+  for (const row of appAcceptance) {
+    if (row.id === "persistence.reload") continue;
+    it(row.automatedTestName, () => {
+      const check = checks[row.id];
+      if (!check) throw new Error(`No product check for acceptance row ${row.id}.`);
+      check();
+    });
+  }
+});
+
+describe("hidden finish and shape presets", () => {
+  it("keeps Ferrofluid as the finish and the shape presets in code", () => {
+    expect(paramsWith({}).finish).toBe("ferrofluid");
+    expect(paramsWith({ [T.finish]: "chrome" }).finish).toBe("chrome");
+    const states = FERRO_SHAPE_PRESET_ACTIONS.map(({ value }) => getFerroPresetValues(value));
+    expect(states.map((state) => state?.[T.mode])).toEqual(["melt", "melt", "melt", "thorns", "thorns", "thorns", "wrap"]);
+    expect(getFerroPresetValues("preset.wrapFerro")?.[T.finish]).toBeUndefined();
+  });
+});

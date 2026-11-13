@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "title": "Ferrofluid Lab",
+  "asset": "public/toolcraft/cover.png",
+  "generation": {
+    "kind": "app-composition",
+    "source": "src/app/app-composition.tsx",
+    "state": "app-cover-state.json",
+    "description": "Actual app result: the Half Spikes preset (magnet-side spikes on a calm black blob) on the default #F4F4F2 background, exported through Export PNG at 2K (16:9) with playback paused at 0 s; no editor UI."
+  }
+}

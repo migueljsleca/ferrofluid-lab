@@ -1,0 +1,9 @@
+{
+  "preset": "Half Spikes",
+  "actionValue": "preset.half",
+  "background": "#F4F4F2",
+  "includeBackground": true,
+  "export": { "format": "png", "resolution": "2k" },
+  "timelineSeconds": 0,
+  "canvas": { "width": 1920, "height": 1080 }
+}
