@@ -410,6 +410,17 @@ export const ferroCameraSection: Section = {
       target: T.quality,
       type: "segmented",
     },
+    cropToObject: {
+      applicability: always,
+      defaultValue: D.cropToObject,
+      description:
+        "Fits the product frame tightly around the object (spike tips and droplets included, small even margin), so a PNG export in Infinity canvas is the object filling the image. Off keeps the full camera frame.",
+      label: "Crop to object",
+      performanceReason: "Changes only the product frame rect; the camera framing and scene are reused.",
+      performanceRole: "responsiveness",
+      target: T.cropToObject,
+      type: "switch",
+    },
     autoRotate: {
       applicability: always,
       defaultValue: D.autoRotate,

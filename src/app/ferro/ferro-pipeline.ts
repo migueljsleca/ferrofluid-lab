@@ -95,6 +95,7 @@ export const FERRO_CHANGE_TARGETS = [
   T.wrapSubject,
   T.wrapLayer,
   T.autoRotate,
+  T.cropToObject,
   T.quality,
   T.fluidColor,
   T.rimColor,

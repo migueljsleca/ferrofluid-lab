@@ -256,6 +256,8 @@ test("browser acceptance: export.includeBackground", async ({ page }) => {
   await selectExportOption(page, "export.image.resolution", "2K");
   await setDuration(page, 1);
   await chooseSegment(controlByTarget(page, T.quality), "Draft");
+  // Background defaults to off (ferro-024); the recipe starts from included.
+  await clickSwitch(controlByTarget(page, T.includeBackground));
   const infinite = await observeInfinityCanvasBackground(page);
   const session = await createToolcraftBrowserProofSession(page);
   const preview = session.observe<ToolcraftBackgroundPreviewObservation>((root) => {
@@ -322,11 +324,19 @@ test("browser acceptance: infinity export", async ({ page }) => {
   await setInfinity(page, false);
   const finite = await inspectToolcraftImageDownload({ backgroundRgba, download: await exportStill(page, "Export PNG"), page });
   await setInfinity(page, true);
+  // Crop to object: Infinity exports the tight product rect at the 2K long edge.
+  const rect = (await observeInfinityCanvas(page)).productScene.worldRect;
+  if (!rect) throw new Error("Infinity product rect is unavailable.");
+  const longEdge = Math.max(rect.width, rect.height);
+  const infiniteSize = {
+    height: rect.height >= rect.width ? 2048 : Math.round((rect.height * 2048) / longEdge),
+    width: rect.width > rect.height ? 2048 : Math.round((rect.width * 2048) / longEdge),
+  };
   const infinite = await inspectToolcraftImageDownload({ backgroundRgba, download: await exportStill(page, "Export PNG"), page });
   await expectToolcraftInfinityCanvasImageExportEvidence(
     { finite: finite.inspection, infinite: infinite.inspection },
     {
-      expectedSize: { height: 1152, width: 2048 },
+      expectedSize: { finite: { height: 1152, width: 2048 }, infinite: infiniteSize },
       requirementId: "output.infinity-export",
       target: "canvas.infinity",
     },

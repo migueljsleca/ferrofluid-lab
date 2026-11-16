@@ -299,7 +299,9 @@ test("browser acceptance: canvas.infinity", async ({ page }) => {
       undoneToRedone: preserved,
     },
     {
-      expectedSceneRect: { height: 1080, width: 1920, x: -960, y: -540 },
+      // Crop to object (default on): the product rect is the tight object
+      // crop of the 1920x1080 camera frame, identical in both modes.
+      expectedSceneRect: before.productScene.worldRect ?? { height: 0, width: 0, x: 0, y: 0 },
       requirementId: "stage.infinity-mode",
       target: "canvas.infinity",
     },

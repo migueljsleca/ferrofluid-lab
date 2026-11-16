@@ -13,7 +13,10 @@ import {
   smoothFerroEnvelope,
 } from "./ferro-audio";
 import { getFerroPreviewBacking } from "./ferro-canvas";
-import { getFerroExportSupersample } from "./ferro-export";
+import { FERRO_SILENT as FERRO_SILENT_LEVELS } from "./ferro-audio";
+import { getFerroObjectRect } from "./ferro-bounds";
+import { FERRO_EXPORT_MAX_PIXELS, getFerroExportSupersample } from "./ferro-export";
+import { canFerroCropToObject } from "./ferro-frame";
 import {
   FERRO_DEFAULTS,
   FERRO_QUALITY,
@@ -206,6 +209,29 @@ const checks: Record<string, Check> = {
     });
     expect(levels.bass).toBeGreaterThan(0);
   },
+  "ferro.crop-to-object": () => {
+    expect(paramsWith({}).cropToObject).toBe(true);
+    expect(canFerroCropToObject(paramsWith({ [T.cropToObject]: false }))).toBe(false);
+    expect(canFerroCropToObject(paramsWith({ [T.mode]: "melt" }))).toBe(false);
+    const full = { height: 1080, width: 1920, x: -960, y: -540 };
+    for (const preset of ["preset.calm", "preset.full", "preset.pool", "preset.droplets"]) {
+      const params = paramsWith({ ...(getFerroPresetValues(preset) ?? {}) });
+      const rect = getFerroObjectRect(params, 0.25, FERRO_SILENT_LEVELS, full);
+      // Tight: smaller than the full camera frame, never empty.
+      expect(rect.width * rect.height).toBeLessThan(full.width * full.height * 0.8);
+      expect(rect.width).toBeGreaterThan(50);
+      expect(rect.height).toBeGreaterThan(50);
+    }
+    // Spikes reach further out than the calm body.
+    const calm = getFerroObjectRect(paramsWith({ ...(getFerroPresetValues("preset.calm") ?? {}) }), 0, FERRO_SILENT_LEVELS, full);
+    const spiky = getFerroObjectRect(
+      paramsWith({ ...(getFerroPresetValues("preset.calm") ?? {}), [T.spikeAmount]: 1, [T.spikeHeight]: 1 }),
+      0,
+      FERRO_SILENT_LEVELS,
+      full,
+    );
+    expect(spiky.width * spiky.height).toBeGreaterThan(calm.width * calm.height);
+  },
   "ferro.auto-rotate": () => {
     expect(paramsWith({ [T.autoRotate]: true }).autoRotate).toBe(true);
     expect(paramsWith({}).autoRotate).toBe(false);
@@ -281,6 +307,9 @@ const checks: Record<string, Check> = {
   "output.image-export": () => {
     expect(getFerroExportSupersample(2048, 1152, 16384)).toBe(2);
     expect(getFerroExportSupersample(8192, 4608, 16384)).toBe(1);
+    // A cropped 4K portrait stays inside the drawing-buffer budget.
+    const ss = getFerroExportSupersample(3400, 4096, 16384);
+    expect(3400 * ss * 4096 * ss).toBeLessThanOrEqual(FERRO_EXPORT_MAX_PIXELS + 1);
   },
   "output.video-format": () => {
     expect(optionValues("export.video.format")).toEqual(expect.arrayContaining(["mp4", "webm"]));

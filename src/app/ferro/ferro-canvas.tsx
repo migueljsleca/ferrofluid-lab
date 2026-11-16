@@ -29,6 +29,8 @@ import {
   type FerroParams,
 } from "./ferro-params";
 import { ferroPreviewRenderPass, ferroPreviewScenePass } from "./ferro-pipeline";
+import { getFerroViewWindow, type FerroViewWindow } from "./ferro-bounds";
+import { getFerroSceneRect } from "./ferro-frame";
 import { FerroScene, type FerroSubjectImage } from "./ferro-scene";
 import { getFerroSubjectLoadKey, getReadyFerroSubject, loadFerroSubject } from "./ferro-subject";
 import { getFerroLoopClock, type FerroLoopClock } from "./ferro-timeline";
@@ -52,12 +54,14 @@ type RenderState = {
   clock: FerroLoopClock;
   params: FerroParams;
   subject: FerroSubjectImage | null;
+  view: FerroViewWindow | null;
 };
 
 function FerroCanvasSurface({
   cssHeight,
   cssWidth,
-}: Readonly<{ cssHeight: number; cssWidth: number }>): React.JSX.Element {
+  view,
+}: Readonly<{ cssHeight: number; cssWidth: number; view: FerroViewWindow | null }>): React.JSX.Element {
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
   const sceneRef = React.useRef<FerroScene | null>(null);
   const mountCountRef = React.useRef(0);
@@ -210,6 +214,7 @@ function FerroCanvasSurface({
     clock,
     params,
     subject,
+    view,
   };
   renderStateRef.current = renderState;
 
@@ -238,7 +243,7 @@ function FerroCanvasSurface({
         scene.setMeshDetail(detail.blobSegments, detail.poolSegments);
         scene.setSubject(state.subject);
         scene.update(state.params, { audio, progress: state.clock.progress });
-        scene.render(state.backing.width, state.backing.height);
+        scene.render(state.backing.width, state.backing.height, state.view);
       })
       .then(() => setFrameCount((count) => count + 1))
       .catch((error: unknown) => globalThis.reportError(error));
@@ -271,6 +276,7 @@ function FerroCanvasSurface({
     requestRender,
     sceneReady,
     subject,
+    view,
     viewportActive,
   ]);
 
@@ -333,6 +339,16 @@ function FerroCanvasSurface({
 
 export function FerroCanvas(): React.JSX.Element | null {
   const frame = useToolcraftProductSceneFrame();
-  if (frame.kind !== "ready") return null;
-  return <FerroCanvasSurface cssHeight={frame.rect.height} cssWidth={frame.rect.width} />;
+  const size = useToolcraftSelector((state) => state.canvas.size);
+  const rect = frame.kind === "ready" ? frame.rect : null;
+  // The product rect may be a tight crop of the full camera frame; render that
+  // window of the full frame so the object keeps its place and scale.
+  const view = React.useMemo(() => {
+    if (!rect) return null;
+    const full = getFerroSceneRect(size.width, size.height);
+    const same = rect.x === full.x && rect.y === full.y && rect.width === full.width && rect.height === full.height;
+    return same ? null : getFerroViewWindow(full, rect);
+  }, [rect, size.height, size.width]);
+  if (!rect) return null;
+  return <FerroCanvasSurface cssHeight={rect.height} cssWidth={rect.width} view={view} />;
 }

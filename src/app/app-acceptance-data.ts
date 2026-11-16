@@ -225,6 +225,7 @@ const ferroAcceptance: readonly ToolcraftComponentAcceptance[] = [
     evidence: "media-lifecycle",
     mediaLifecycleCoverage: ["upload", "remove", "reset"],
   }),
+  controlRow("ferro.crop-to-object", T.cropToObject, "switch", "Turning Crop to object off restores the full camera frame instead of the tight frame around the object."),
   controlRow("ferro.auto-rotate", T.autoRotate, "switch", "Auto-rotate turns the object at the paused loop phase."),
   controlRow("ferro.color", T.fluidColor, "color", "The fluid takes the selected colour."),
   controlRow("ferro.rim-color", T.rimColor, "color", "The rim reflection takes the selected colour."),

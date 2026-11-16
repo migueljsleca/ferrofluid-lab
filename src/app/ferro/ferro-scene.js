@@ -5,6 +5,9 @@
 import { ACESFilmicToneMapping, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, DataTexture, RGBAFormat, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, PerspectiveCamera, Plane, PlaneGeometry, PMREMGenerator, Quaternion, Scene, SphereGeometry, SRGBColorSpace, Vector3, WebGLRenderer, } from "./three-untyped";
 import { FERRO_MAX_LOBES, ferroBeginNormal, ferroBeginVertex, ferroFragmentClip, ferroFragmentFilm, ferroFragmentGrain, ferroFragmentPars, ferroFragmentSatin, ferroShapeBeginVertex, ferroVertexPars, } from "./ferro-shader";
 import { buildMeltGeometry, buildThornGeometry, buildWrapGeometry } from "./ferro-shapes";
+import { FERRO_FRAME_FILL, getFerroBlobCamera, getFerroDroplets, getFerroExtentRadius, getFerroPoolHeight, getFerroSurfaceState, } from "./ferro-bounds";
+// Pure framing helpers live in ferro-bounds (shared with the product scene rect).
+export { FERRO_FRAME_FILL, FERRO_LOBE_AMPLITUDE, getFerroExtentRadius, getFerroFitDistance, getFerroPoolHeight, } from "./ferro-bounds";
 /** Fixed mesh resolution: spike sharpness depends on it, so it never drops. */
 export const FERRO_BLOB_SEGMENTS = 240;
 export const FERRO_POOL_SEGMENTS = 440;
@@ -12,13 +15,6 @@ export const FERRO_MAX_DROPLETS = 12;
 function hash(n) {
     const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
     return s - Math.floor(s);
-}
-function fibonacciDirection(index, count) {
-    const golden = Math.PI * (3 - Math.sqrt(5));
-    const y = 1 - ((index + 0.5) / count) * 2;
-    const radius = Math.sqrt(1 - y * y);
-    const theta = golden * index + 0.7;
-    return new Vector3(Math.cos(theta) * radius, y, Math.sin(theta) * radius);
 }
 function createUniforms() {
     return {
@@ -235,49 +231,6 @@ function createPoolGeometry(segments) {
  * spikes incl. audio growth, pulse and droplet orbits). Stable while audio
  * plays, so the auto-fit never "breathes".
  */
-/** Lobe amplitude before audio (also used for the extent estimate). */
-export const FERRO_LOBE_AMPLITUDE = 0.72;
-/** Share of the shorter frame side the object's full extent fills at Distance 1. */
-export const FERRO_FRAME_FILL = 0.66;
-/**
- * Full drawn radius of the blob (surface noise, lobes, spikes, droplet orbits).
- * Audio headroom is reserved only while Audio is on, so the camera does not
- * "breathe" with the music and the calm object fills the frame.
- */
-export function getFerroExtentRadius(params) {
-    const audio = params.audioEnabled ? params.sensitivity : 0;
-    const growth = Math.min(1.6, params.spikeAmount + audio);
-    const spikeHeight = params.spikeHeight * (1 + 0.55 * audio) * (1 + params.spikeMotion * 0.28);
-    const pulse = 1 + 0.07 * audio;
-    if (params.mode === "pool") {
-        return 1.75 * params.size * 0.95;
-    }
-    const wobble = params.wobble * (1 + 1.6 * audio) * 0.32 * 0.85 + 0.08 * audio;
-    const lobes = params.lobes > 0 ? FERRO_LOBE_AMPLITUDE * (1 + 0.4 * audio) * 1.05 : 0;
-    const body = (1 + wobble + lobes + spikeHeight * growth * 1.08) * params.size * pulse;
-    const droplets = params.dropletCount > 0
-        ? (params.dropletSpread * 1.15 + params.dropletSize * 1.35 + 0.18) * params.size * pulse
-        : 0;
-    return Math.max(body, droplets);
-}
-/** Pool puddle peak height above the floor (audio headroom only while Audio is on). */
-export function getFerroPoolHeight(params) {
-    const audio = params.audioEnabled ? params.sensitivity : 0;
-    const growth = Math.min(1.6, params.spikeAmount + audio);
-    const spikeHeight = params.spikeHeight * (1 + 0.55 * audio) * (1 + params.spikeMotion * 0.28);
-    return (0.13 + spikeHeight * 0.72 * growth * 1.1) * 1.75 * params.size;
-}
-/**
- * Camera distance at which a sphere of `radius` fills `fill` of the frame
- * half-extent, never closer than the distance where its silhouette would touch
- * the frame edge (the no-crop guarantee at Distance 1).
- */
-export function getFerroFitDistance(radius, halfFovRadians, fill = FERRO_FRAME_FILL) {
-    const half = Math.max(0.05, halfFovRadians);
-    const target = radius / (fill * Math.tan(half));
-    const noCrop = (radius * 1.04) / Math.sin(half);
-    return Math.max(target, noCrop);
-}
 export class FerroScene {
     canvas;
     renderer;
@@ -463,26 +416,17 @@ export class FerroScene {
         u.uGrainSeed.value = Math.floor(progress * 240);
         const magnetRadians = (params.magnetAngle * Math.PI) / 180;
         u.uMagnet.value.set(Math.cos(magnetRadians), Math.sin(magnetRadians), 0);
-        // Metaball-like lobes wander on closed loops (integer cycles per loop).
-        const lobeCount = params.mode === "blob" ? params.lobes : 0;
-        u.uLobeCount.value = lobeCount;
+        // Lobes and droplets come from the same pure function the product
+        // scene rect uses, so the crop always matches what is drawn.
+        const surface = getFerroSurfaceState(params, frame.progress, audio);
+        u.uLobeCount.value = surface.lobeCount;
         const lobes = u.uLobes.value;
         for (let i = 0; i < FERRO_MAX_LOBES; i += 1) {
-            // Arms spread around the view plane (plus some depth) so the default
-            // camera sees a lobed, star-like silhouette as in the Flora renders.
-            const ringAngle = (i / Math.max(lobeCount, 1)) * Math.PI * 2 + 0.35;
-            const base = new Vector3(Math.cos(ringAngle), Math.sin(ringAngle), 0.55 * Math.sin(ringAngle * 1.7 + i));
-            const angle = phase * params.morph + hash(i + 3) * Math.PI * 2;
-            base.x += 0.22 * Math.cos(angle);
-            base.y += 0.18 * Math.sin(angle + hash(i) * 3);
-            base.z += 0.22 * Math.sin(angle);
-            base.normalize();
-            lobes[i * 4] = base.x;
-            lobes[i * 4 + 1] = base.y;
-            lobes[i * 4 + 2] = base.z;
-            // Every third lobe is a pinched dent, like the folds in refs 5 and 9.
-            const dent = i % 3 === 2 ? -0.55 : 1;
-            lobes[i * 4 + 3] = dent * FERRO_LOBE_AMPLITUDE * (0.6 + 0.4 * hash(i + 11)) * (1 + audio.mids * 0.4);
+            const lobe = surface.lobes[i];
+            lobes[i * 4] = lobe[0];
+            lobes[i * 4 + 1] = lobe[1];
+            lobes[i * 4 + 2] = lobe[2];
+            lobes[i * 4 + 3] = lobe[3];
         }
         const shaped = params.mode === "melt" || params.mode === "thorns" || params.mode === "wrap";
         if (shaped) this.updateShape(params);
@@ -497,25 +441,11 @@ export class FerroScene {
         }
         const dropletCount = params.mode === "blob" ? params.dropletCount : 0;
         if (!tipDroplets) this.droplets.count = dropletCount;
-        for (let i = 0; i < dropletCount; i += 1) {
-            const h1 = hash(i * 3.1 + 1);
-            const h2 = hash(i * 5.7 + 2);
-            const h3 = hash(i * 7.3 + 3);
-            const axis = fibonacciDirection(i, Math.max(dropletCount, 2));
-            const helper = Math.abs(axis.y) < 0.9 ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0);
-            const a = new Vector3().crossVectors(helper, axis).normalize();
-            const b = new Vector3().crossVectors(axis, a);
-            const direction = i % 2 === 0 ? 1 : -1;
-            const cycles = params.morph === 0 ? 0 : direction;
-            const theta = phase * cycles + h1 * Math.PI * 2;
-            const radius = params.dropletSpread * params.size * (0.85 + 0.3 * h2);
-            this.scratchPos
-                .copy(a)
-                .multiplyScalar(Math.cos(theta) * radius)
-                .addScaledVector(b, Math.sin(theta) * radius)
-                .addScaledVector(axis, 0.18 * params.size * Math.sin(theta * 2 + h3 * 6));
-            const scale = params.dropletSize * params.size * (0.65 + 0.7 * h3) * pulse;
-            this.scratchScale.set(scale, scale * (0.94 + 0.06 * Math.cos(theta * 2)), scale);
+        const placements = getFerroDroplets(params, phase, pulse);
+        for (let i = 0; i < placements.length; i += 1) {
+            const placement = placements[i];
+            this.scratchPos.set(...placement.position);
+            this.scratchScale.set(...placement.scale);
             this.scratchQuat.identity();
             this.scratchMatrix.compose(this.scratchPos, this.scratchQuat, this.scratchScale);
             this.droplets.setMatrixAt(i, this.scratchMatrix);
@@ -570,6 +500,7 @@ export class FerroScene {
             material.clearcoat = 0.35 + 0.65 * params.gloss;
         }
         this.updateEnvironment(params);
+        this.lastParams = params;
         this.framing = {
             distance: params.distance,
             fov: params.fov,
@@ -740,17 +671,17 @@ export class FerroScene {
                 fitDistance = Math.max(fitDistance, z + x / tanH, z + y / tanV);
             }
         }
-        else if (framing.poolHeight > 0) {
-            // A wide, low puddle: fit its width horizontally and its projected
-            // depth + spike height vertically; the near rim sits closer to the
-            // camera, so add part of the radius for perspective.
-            const view = new Vector3(...framing.pose.position).normalize();
-            const elevation = Math.abs(view.y);
-            const vertical = framing.radius * elevation + framing.poolHeight * Math.sqrt(1 - elevation * elevation) * 0.55;
-            fitDistance = Math.max(getFerroFitDistance(framing.radius, halfHorizontal, 0.86), getFerroFitDistance(Math.max(vertical, 0.2), halfVertical)) + framing.radius * 0.3;
-        }
         else {
-            fitDistance = getFerroFitDistance(framing.radius, Math.min(halfVertical, halfHorizontal));
+            // Blob/Pool: the shared pure camera (also used for the product
+            // scene rect, so "Crop to object" frames exactly what is drawn).
+            const placement = getFerroBlobCamera(this.lastParams, aspect);
+            this.camera.position.set(...placement.position);
+            this.camera.up.set(...placement.up);
+            this.camera.fov = placement.fov;
+            this.camera.aspect = aspect;
+            this.camera.lookAt(...placement.target);
+            this.camera.updateProjectionMatrix();
+            return;
         }
         // Distance is a framing multiplier: 1 = auto-fit (never cropped),
         // below 1 moves closer on purpose, above 1 moves further away.
@@ -783,15 +714,34 @@ export class FerroScene {
         return this.renderer.capabilities.maxTextureSize;
     }
     /** Renders into the scene canvas at an exact backing size. */
-    render(width, height) {
+    /**
+     * Renders into the scene canvas at an exact backing size. `view` (world
+     * units) renders only a window of the full product frame: the camera is
+     * framed for the full frame, then cropped with setViewOffset, so the
+     * cropped product rect shows exactly the same pixels at the same scale.
+     */
+    render(width, height, view = null) {
         if (this.disposed)
             return;
         const w = Math.max(1, Math.round(width));
         const h = Math.max(1, Math.round(height));
         if (this.canvas.width !== w || this.canvas.height !== h) {
             this.renderer.setSize(w, h, false);
+            // Browsers silently clamp very large drawing buffers while the
+            // renderer keeps the requested viewport (shifted, scaled image).
+            // Match the canvas to the buffer actually granted.
+            const gl = this.renderer.getContext();
+            if (gl.drawingBufferWidth !== w || gl.drawingBufferHeight !== h) {
+                this.renderer.setSize(gl.drawingBufferWidth, gl.drawingBufferHeight, false);
+            }
         }
-        this.placeCamera(w / h);
+        this.placeCamera(view ? view.fullWidth / view.fullHeight : w / h);
+        if (view) {
+            this.camera.setViewOffset(view.fullWidth, view.fullHeight, view.x, view.y, view.width, view.height);
+        }
+        else {
+            this.camera.clearViewOffset();
+        }
         this.placeShadow();
         this.subject.quaternion.copy(this.camera.quaternion);
         if (this.layer !== "all") {

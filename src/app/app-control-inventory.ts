@@ -95,11 +95,12 @@ export const appControlSectionInventory: readonly ToolcraftControlSectionInvento
       },
       { reason: "Turns per loop changes only the spin of the rotating object.", role: "parameter", target: T.spin },
       { reason: "Preview quality changes only preview resolution and mesh density.", role: "parameter", target: T.quality },
+      { reason: "Crop to object changes only the product frame rect around the object.", role: "parameter", target: T.cropToObject },
     ],
     groupingReason:
-      "Orbit pose, distance, field of view and auto-rotation together frame the object.",
+      "Orbit pose, distance, field of view, crop to object and auto-rotation together frame the object.",
     id: "camera",
-    targets: [T.pose, T.distance, T.fov, T.quality, T.autoRotate, T.spin],
+    targets: [T.pose, T.distance, T.fov, T.quality, T.cropToObject, T.autoRotate, T.spin],
     title: "Camera",
   },
   {

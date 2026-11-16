@@ -53,6 +53,7 @@ export type FerroParams = Readonly<{
   fov: number;
   quality: FerroQuality;
   autoRotate: boolean;
+  cropToObject: boolean;
   spin: number;
   fluidColor: string;
   gloss: number;
@@ -163,6 +164,7 @@ export const FERRO_TARGETS = {
   fov: "view.fov",
   quality: "view.quality",
   autoRotate: "view.autoRotate",
+  cropToObject: "view.cropToObject",
   spin: "view.spin",
   finish: "look.finish",
   fluidColor: "look.color",
@@ -244,6 +246,7 @@ export const FERRO_DEFAULTS = {
   fov: 30,
   quality: "balanced" as FerroQuality,
   autoRotate: false,
+  cropToObject: true,
   spin: 1,
   fluidColor: "#0A0A0C",
   gloss: 0.35,
@@ -412,6 +415,7 @@ export function readFerroParams(
         ? (values[t.quality] as FerroQuality)
         : FERRO_DEFAULTS.quality,
     autoRotate: readBoolean(values[t.autoRotate], FERRO_DEFAULTS.autoRotate),
+    cropToObject: readBoolean(values[t.cropToObject], FERRO_DEFAULTS.cropToObject),
     spin: Math.round(readNumber(values[t.spin], "spin")),
     fluidColor: readFerroColor(values[t.fluidColor], FERRO_DEFAULTS.fluidColor),
     gloss: readNumber(values[t.gloss], "gloss"),

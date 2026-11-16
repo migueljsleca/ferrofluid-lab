@@ -9,20 +9,31 @@ import {
   resolveFerroAudioLevels,
 } from "./ferro-audio";
 import { getFerroAudioAsset, getFerroSubjectAsset } from "./ferro-media";
+import { getFerroProductFrame } from "./ferro-frame";
 import { getReadyFerroSubject } from "./ferro-subject";
 import { readFerroParams } from "./ferro-params";
 import { ferroExportRenderPass, ferroExportScenePass } from "./ferro-pipeline";
 import { FerroScene } from "./ferro-scene";
 import { getFerroLoopClock } from "./ferro-timeline";
 
-/** Supersample small exports 2x (antialiasing without MSAA memory at 8K). */
+/**
+ * Largest WebGL drawing buffer the export asks for. Browsers silently clamp a
+ * larger buffer (observed ~33 MP in Chrome) while the renderer keeps the
+ * requested viewport, which shifts and scales the image.
+ */
+export const FERRO_EXPORT_MAX_PIXELS = 30_000_000;
+
+/** Supersample exports up to 2x (antialiasing without MSAA memory) within the edge and area budget. */
 export function getFerroExportSupersample(
   pixelWidth: number,
   pixelHeight: number,
   maxRenderbuffer: number,
 ): number {
-  const longEdge = Math.max(pixelWidth, pixelHeight);
-  return longEdge * 2 <= Math.min(8192, maxRenderbuffer) ? 2 : 1;
+  const longEdge = Math.max(pixelWidth, pixelHeight, 1);
+  const byEdge = Math.min(8192, maxRenderbuffer) / longEdge;
+  const byArea = Math.sqrt(FERRO_EXPORT_MAX_PIXELS / Math.max(1, pixelWidth * pixelHeight));
+  const factor = Math.min(2, byEdge, byArea);
+  return factor >= 1 ? factor : 1;
 }
 
 export const ferroExportRenderer: ToolcraftProductExportRenderer = {
@@ -67,7 +78,10 @@ export const ferroExportRenderer: ToolcraftProductExportRenderer = {
       const supersample = getFerroExportSupersample(pixelWidth, pixelHeight, maxRenderbuffer);
       scene.setSubject(getReadyFerroSubject(getFerroSubjectAsset(state.mediaAssets)));
       scene.update(params, { audio, progress: clock.progress });
-      scene.render(pixelWidth * supersample, pixelHeight * supersample);
+      // Same window of the full camera frame as the product rect the runtime
+      // resolved for this state (tight object crop or full frame).
+      const { view } = getFerroProductFrame(state, timeSeconds);
+      scene.render(pixelWidth * supersample, pixelHeight * supersample, view);
       context.save();
       try {
         context.imageSmoothingEnabled = true;

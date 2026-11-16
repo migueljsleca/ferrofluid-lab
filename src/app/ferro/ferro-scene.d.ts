@@ -1,4 +1,5 @@
 import type { FerroAudioLevels } from "./ferro-audio";
+import type { FerroViewWindow } from "./ferro-bounds";
 import type { FerroParams } from "./ferro-params";
 
 export declare const FERRO_BLOB_SEGMENTS: number;
@@ -43,7 +44,8 @@ export declare class FerroScene {
   update(params: FerroParams, frame: FerroFrameInput): void;
   setSubject(source: FerroSubjectImage | null): void;
   setMeshDetail(blobSegments: number, poolSegments: number): void;
-  render(width: number, height: number): void;
+  /** `view` crops a window of the full product frame (same scale and position). */
+  render(width: number, height: number, view?: FerroViewWindow | null): void;
   hitTest(normalizedX: number, normalizedY: number, params: FerroParams): boolean;
   dispose(): void;
 }

@@ -1,4 +1,3 @@
-import type { ToolcraftSceneRect } from "@/toolcraft/runtime";
 import {
   composeToolcraftApp,
   type ToolcraftPanelActionContext,
@@ -7,14 +6,12 @@ import {
 import { appSchema } from "./app-schema";
 import { FerroCanvas } from "./ferro/ferro-canvas";
 import { ferroExportRenderer } from "./ferro/ferro-export";
+import { getFerroProductFrame, getFerroSceneRect } from "./ferro/ferro-frame";
 import { FERRO_TARGETS } from "./ferro/ferro-params";
 import { ferroPipelineRegistration } from "./ferro/ferro-pipeline";
 import { getFerroBackdropColor, getFerroPresetValues } from "./ferro/ferro-presets";
 
-/** The camera frame is the product frame: centred on the saved artboard size. */
-export function getFerroSceneRect(width: number, height: number): ToolcraftSceneRect {
-  return { height, width, x: -width / 2, y: -height / 2 };
-}
+export { getFerroSceneRect };
 
 export function handleFerroPanelAction({ action, dispatch }: ToolcraftPanelActionContext): void {
   const preset = getFerroPresetValues(action.value);
@@ -44,8 +41,8 @@ export const appComposition = composeToolcraftApp(appSchema, {
     canvasContent: <FerroCanvas />,
     rasterFrameRenderer: ferroExportRenderer,
     renderDefaultCanvasMedia: false,
-    sceneBoundsProvider: ({ state }) => [
-      getFerroSceneRect(state.canvas.size.width, state.canvas.size.height),
-    ],
+    // Exact-state product rect: the tight object crop when Crop to object is
+    // on (Blob/Pool), otherwise the full camera frame centred on the artboard.
+    sceneBoundsProvider: ({ state }) => [getFerroProductFrame(state).rect],
   },
 });
