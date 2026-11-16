@@ -6,9 +6,20 @@ Mode: product
 
 Ferrofluid Lab: a WebGL (Three.js r185) designer for a glossy black ferrofluid object for the Spotify "Strange Attraction" concept. Calm morphing blob, Pool puddle, rhythmic magnetic spikes, audio reactivity, orbit, transparent PNG and seamless video loops.
 
-Active change: ferro-024
+Active change: ferro-025
 
 ## Decision Trail
+
+### ferro-025 — Fix specks and seam lines on spiky surfaces
+
+- Change ID: ferro-025
+- Entry type: focused
+- Request: "i see some imprefections on the fluid like this can u check and fix it" (small specks and a thin line on spiky blobs).
+- Changed owner: `ferro-shader.ts` (`ferroBlobSpikes`: exact loop over every spike for counts up to 160; otherwise a symmetric 5x5 Fibonacci neighbourhood instead of the lopsided -1..+2 window, plus extra lookups across the atan seam and adjacent latitude bands with de-duplication; new `ferroSFCell` helper).
+- Root cause: the spherical-Fibonacci inverse lookup missed neighbouring spikes (asymmetric neighbourhood, seam and band edges), so a spike skirt switched on/off abruptly, producing specks and a meridian seam. With spikes at 0 the surface was clean; with an exact brute-force loop the seam disappeared.
+- User-visible result: spiky surfaces render without specks or seam lines; shapes unchanged otherwise.
+- Verification: `tsc` clean; Vitest `src/app` passed; dev-server close-up checks of Full Spikes at density 40 and 250.
+- Risks: Risk: the larger neighbourhood costs more vertex work at high spike counts (preview quality slider still applies).
 
 ### ferro-024 — Background off by default
 

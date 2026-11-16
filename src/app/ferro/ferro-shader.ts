@@ -173,37 +173,92 @@ float ferroSpikeMotion(float h1) {
 // Spikes sit on a spherical Fibonacci lattice. The 3x3 lattice neighbourhood
 // around the point is combined with a smooth max, so neighbouring spikes share
 // smooth concave bases instead of meeting in creases.
+// Lattice cell lookup for the spherical Fibonacci inverse mapping (after
+// Keinert et al.): the base cell c and the basis F for band k at angle phi.
+void ferroSFCell(float n, float k, float phi, float cosTheta, out vec2 F, out vec2 c) {
+  float m = 1.0 - 1.0 / n;
+  float Fk = pow(FERRO_PHI, k) / sqrt(5.0);
+  F = vec2(floor(Fk + 0.5), floor(Fk * FERRO_PHI + 0.5));
+  vec2 ka = 2.0 * F / n;
+  vec2 kb = 2.0 * FERRO_PI * (fract((F + 1.0) * FERRO_PHI) - (FERRO_PHI - 1.0));
+  mat2 iB = mat2(ka.y, -ka.x, kb.y, -kb.x) / (ka.y * kb.x - ka.x * kb.y);
+  c = floor(iB * vec2(phi, cosTheta - m));
+}
+
 float ferroBlobSpikes(vec3 u) {
   if (uSpikeGrowth <= 0.0001) return 0.0;
   float n = uSpikeCount;
   vec3 p = u.xzy;
-  float m = 1.0 - 1.0 / n;
   float phi = min(atan(p.y, p.x), FERRO_PI);
   float cosTheta = p.z;
-  float k = max(2.0, floor(log(n * FERRO_PI * sqrt(5.0) * (1.0 - cosTheta * cosTheta)) / log(FERRO_PHI + 1.0)));
-  float Fk = pow(FERRO_PHI, k) / sqrt(5.0);
-  vec2 F = vec2(floor(Fk + 0.5), floor(Fk * FERRO_PHI + 0.5));
-  vec2 ka = 2.0 * F / n;
-  vec2 kb = 2.0 * FERRO_PI * (fract((F + 1.0) * FERRO_PHI) - (FERRO_PHI - 1.0));
-  mat2 iB = mat2(ka.y, -ka.x, kb.y, -kb.x) / (ka.y * kb.x - ka.x * kb.y);
-  vec2 c = floor(iB * vec2(phi, cosTheta - m));
+  float sinTheta = sqrt(max(1.0 - cosTheta * cosTheta, 0.0));
+  float kf = log(n * FERRO_PI * sqrt(5.0) * max(1.0 - cosTheta * cosTheta, 1e-6)) / log(FERRO_PHI + 1.0);
+  float k = max(2.0, floor(kf));
   float spacing = sqrt(4.0 * FERRO_PI / n);
+  // A single lattice neighbourhood misses spikes across the atan seam and
+  // across Fibonacci band edges, which showed up as thin seams and specks.
+  // Near those places also search the wrapped angle and the adjacent band,
+  // and de-duplicate so each spike is blended exactly once.
+  float bandFrac = fract(kf);
+  bool nearBand = kf > 2.0 && min(bandFrac, 1.0 - bandFrac) < 0.3;
+  float kAlt = bandFrac < 0.5 ? max(2.0, k - 1.0) : k + 1.0;
+  float seamMargin = 2.5 * spacing / max(sinTheta, 0.08);
+  bool nearSeam = FERRO_PI - abs(phi) < seamMargin;
+  float phiAlt = phi < 0.0 ? phi + 2.0 * FERRO_PI : phi - 2.0 * FERRO_PI;
   float t = mix(1.35, -1.35, uSpikeCoverage);
   float blend = uSpikeHeight * uSpikeGrowth * (0.08 + 0.32 * uSpikeSoft);
   float field = 0.0;
-  for (int s = 0; s < 16; s++) {
-    vec2 uv = vec2(float(s - 4 * (s / 4)) - 1.0, float(s / 4) - 1.0);
-    float i = floor(dot(F, uv + c) + 0.5);
-    if (i < 0.0 || i >= n) continue;
-    vec3 center = ferroSFPoint(i, n);
-    float h1 = ferroHash(i);
-    float h2 = ferroHash(i + 71.3);
-    // Coverage edge: spikes shrink smoothly to nothing toward the boundary.
-    float mask = smoothstep(t - 0.38, t + 0.38, dot(center.xzy, uMagnet));
-    float height = uSpikeHeight * uSpikeGrowth * mask * (1.0 - uSpikeJitter * 0.55 * h1);
-    float width = spacing * (1.0 - uSpikeJitter * 0.25 * h2) * mix(0.75, 1.0, mask);
-    float spike = height * ferroSpikeShape(length(center - p), width) * ferroSpikeMotion(h1);
-    field = ferroSmax(field, spike, blend);
+  // Low spike counts: visit every spike exactly (cheap, no lattice lookup).
+  if (n <= 160.0) {
+    for (int ii = 0; ii < 160; ii++) {
+      float i = float(ii);
+      if (i >= n) break;
+      vec3 center = ferroSFPoint(i, n);
+      if (dot(center, p) < 0.0) continue;
+      float h1 = ferroHash(i);
+      float h2 = ferroHash(i + 71.3);
+      float mask = smoothstep(t - 0.38, t + 0.38, dot(center.xzy, uMagnet));
+      float height = uSpikeHeight * uSpikeGrowth * mask * (1.0 - uSpikeJitter * 0.55 * h1);
+      float width = spacing * (1.0 - uSpikeJitter * 0.25 * h2) * mix(0.75, 1.0, mask);
+      float spike = height * ferroSpikeShape(length(center - p), width) * ferroSpikeMotion(h1);
+      field = ferroSmax(field, spike, blend);
+    }
+    return field;
+  }
+  float seen[100];
+  int seenCount = 0;
+  for (int run = 0; run < 4; run++) {
+    bool useBand = run == 1 || run == 3;
+    bool useSeam = run >= 2;
+    if (useBand && !nearBand) continue;
+    if (useSeam && !nearSeam) continue;
+    vec2 F;
+    vec2 c;
+    ferroSFCell(n, useBand ? kAlt : k, useSeam ? phiAlt : phi, cosTheta, F, c);
+    // Symmetric 5x5 neighbourhood: the old -1..+2 window missed neighbours
+    // on the -2 side, which showed as a thin seam along one meridian.
+    for (int s = 0; s < 25; s++) {
+      vec2 uv = vec2(float(s - 5 * (s / 5)) - 2.0, float(s / 5) - 2.0);
+      float i = floor(dot(F, uv + c) + 0.5);
+      if (i < 0.0 || i >= n) continue;
+      bool duplicate = false;
+      for (int j = 0; j < 100; j++) {
+        if (j >= seenCount) break;
+        if (seen[j] == i) { duplicate = true; break; }
+      }
+      if (duplicate || seenCount >= 100) continue;
+      seen[seenCount] = i;
+      seenCount += 1;
+      vec3 center = ferroSFPoint(i, n);
+      float h1 = ferroHash(i);
+      float h2 = ferroHash(i + 71.3);
+      // Coverage edge: spikes shrink smoothly to nothing toward the boundary.
+      float mask = smoothstep(t - 0.38, t + 0.38, dot(center.xzy, uMagnet));
+      float height = uSpikeHeight * uSpikeGrowth * mask * (1.0 - uSpikeJitter * 0.55 * h1);
+      float width = spacing * (1.0 - uSpikeJitter * 0.25 * h2) * mix(0.75, 1.0, mask);
+      float spike = height * ferroSpikeShape(length(center - p), width) * ferroSpikeMotion(h1);
+      field = ferroSmax(field, spike, blend);
+    }
   }
   return field;
 }
