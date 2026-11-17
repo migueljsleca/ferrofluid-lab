@@ -216,7 +216,7 @@ const controlCases: Record<string, ControlCase> = {
     ],
   },
   "ferro.backdrop": {
-    act: async (page) => page.getByRole("button", { name: "Green", exact: true }).click(),
+    act: async (page) => page.getByRole("button", { name: "Crayola Blue", exact: true }).click(),
     selector: '[aria-label="Canvas viewport"]',
   },
 };

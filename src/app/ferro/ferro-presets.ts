@@ -275,11 +275,18 @@ export function getFerroPresetValues(
   return id && id in FERRO_PRESETS ? FERRO_PRESETS[id] : null;
 }
 
+// Flux V2 palette. Clicking one also turns Background on so the colour shows
+// in preview, PNG and video. Eight keeps it a 4x2 button grid (more becomes a
+// dropdown).
 export const FERRO_BACKDROP_ACTIONS = [
-  { label: "White", value: "backdrop.white", color: "#F2EEEA" },
-  { label: "Grey", value: "backdrop.grey", color: "#D9D9D6" },
-  { label: "Green", value: "backdrop.green", color: "#1ED760" },
-  { label: "Black", value: "backdrop.black", color: "#0B0B0B" },
+  { label: "Lime Yellow", value: "backdrop.lime-yellow", color: "#D7FB41" },
+  { label: "Crayola Blue", value: "backdrop.crayola-blue", color: "#3772FF" },
+  { label: "Brilliant Rose", value: "backdrop.brilliant-rose", color: "#F037A4" },
+  { label: "Icy Aqua", value: "backdrop.icy-aqua", color: "#C5FFFD" },
+  { label: "Crimson Carrot", value: "backdrop.crimson-carrot", color: "#FF4401" },
+  { label: "Periwinkle", value: "backdrop.periwinkle", color: "#ADBDFF" },
+  { label: "Ink Black", value: "backdrop.ink-black", color: "#01161E" },
+  { label: "White", value: "backdrop.white", color: "#FFFFFF" },
 ] as const;
 
 export function getFerroBackdropColor(actionValue: string): string | null {

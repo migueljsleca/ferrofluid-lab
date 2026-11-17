@@ -5,6 +5,7 @@ import type {
 } from "./acceptance/types";
 import { appSchema } from "./app-schema";
 import { FERRO_TARGETS as T } from "./ferro/ferro-params";
+import { FERRO_BACKDROP_ACTIONS } from "./ferro/ferro-presets";
 import { FERRO_LOOP_SECONDS } from "./ferro/ferro-timeline";
 
 export { appControlSectionInventory } from "./app-control-inventory";
@@ -229,8 +230,8 @@ const ferroAcceptance: readonly ToolcraftComponentAcceptance[] = [
   controlRow("ferro.auto-rotate", T.autoRotate, "switch", "Auto-rotate turns the object at the paused loop phase."),
   controlRow("ferro.color", T.fluidColor, "color", "The fluid takes the selected colour."),
   controlRow("ferro.rim-color", T.rimColor, "color", "The rim reflection takes the selected colour."),
-  controlRow("ferro.backdrop", T.backdrop, "actions", "Each backdrop preset changes the background colour behind the fluid.", {
-    actionCoverage: ["backdrop.white", "backdrop.grey", "backdrop.green", "backdrop.black"],
+  controlRow("ferro.backdrop", T.backdrop, "actions", "Each backdrop preset turns Background on and changes its colour behind the fluid.", {
+    actionCoverage: FERRO_BACKDROP_ACTIONS.map(({ value }) => value),
   }),
   {
     automated: true,

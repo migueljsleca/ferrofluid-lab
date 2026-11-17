@@ -26,10 +26,9 @@ export function handleFerroPanelAction({ action, dispatch }: ToolcraftPanelActio
   const backdrop = getFerroBackdropColor(action.value);
   if (backdrop) {
     dispatch({
-      label: `Backdrop: ${action.label ?? action.value}`,
-      target: FERRO_TARGETS.background,
-      type: "controls.setValue",
-      value: backdrop,
+      label: `Background: ${action.label ?? action.value}`,
+      type: "controls.apply",
+      values: { [FERRO_TARGETS.background]: backdrop, [FERRO_TARGETS.includeBackground]: true },
     });
   }
 }

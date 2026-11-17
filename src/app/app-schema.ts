@@ -13,6 +13,7 @@ import { FERRO_TARGETS } from "./ferro/ferro-params";
 import { FERRO_LOOP_SECONDS } from "./ferro/ferro-timeline";
 import {
   ferroAudioSection,
+  ferroBackdropSection,
   ferroBackgroundSection,
   ferroCameraSection,
   ferroDropletsSection,
@@ -38,6 +39,7 @@ export const appSchema = defineToolcraft({
     panels: {
       controls: {
         sections: [
+          ferroBackdropSection,
           ferroFormSection,
           ferroLookSection,
           ferroShapeSection,

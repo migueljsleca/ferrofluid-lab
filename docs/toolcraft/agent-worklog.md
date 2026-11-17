@@ -6,9 +6,20 @@ Mode: product
 
 Ferrofluid Lab: a WebGL (Three.js r185) designer for a glossy black ferrofluid object for the Spotify "Strange Attraction" concept. Calm morphing blob, Pool puddle, rhythmic magnetic spikes, audio reactivity, orbit, transparent PNG and seamless video loops.
 
-Active change: ferro-026
+Active change: ferro-027
 
 ## Decision Trail
+
+### ferro-027 — Flux V2 backdrop colour presets
+
+- Change ID: ferro-027
+- Entry type: focused
+- Request: "I want to add these colors into like background presets that I can just click in" (Flux V2 palette: Lime Yellow D7FB41, Crayola Blue 3772FF, Brilliant Rose F037A4, Icy Aqua C5FFFD, Crimson Carrot FF4401, Periwinkle ADBDFF, Ink Black 01161E, White FFFFFF).
+- Changed owner: `ferro-presets.ts` (`FERRO_BACKDROP_ACTIONS` replaced: White/Grey/Green/Black became the 8 Flux V2 colours), `ferro-sections.ts` (the backdrop `actions` control moved out of Look into a new `ferroBackdropSection`, "Backdrop › Presets"), `app-schema.ts` (Backdrop is the first product section, directly under runtime Settings where Background and Background color live), `app-composition.tsx` (a backdrop action now dispatches one `controls.apply` with the colour and `includeBackground: true`, one undo step), inventory (new `backdrop` section; Look no longer lists it), acceptance row (`actionCoverage` follows the action list), product test, browser case (clicks Crayola Blue).
+- Decision: Its own section, not inside the product Background section, because the runtime folds that section into Setup only while it holds just the switch and colour (adding actions fails the "no separate Background section" export-layout rule). Exactly 8 actions because the actions control turns more than 4 rows of 2 into a dropdown. Clicking turns Background on because the default is off since ferro-024, so a colour alone would show nothing.
+- User-visible result: 8 one-click colour buttons under Settings; clicking Crayola Blue switched Background on and set #3772FF in the live preview.
+- Verification: `tsc` clean; `npx vitest run src` 104 files, 763 passed / 9 skipped; live check in the :3002 preview. Playwright not run (laptop resources).
+- Risks: Risk: the old Grey/Spotify Green/near-black swatches are gone; Ink Black and White replace the neutrals.
 
 ### ferro-026 — Crop PNG export to the object
 

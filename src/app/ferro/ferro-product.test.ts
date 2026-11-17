@@ -279,10 +279,14 @@ const checks: Record<string, Check> = {
   },
   "ferro.backdrop": () => {
     expect(FERRO_BACKDROP_ACTIONS.map(({ value }) => getFerroBackdropColor(value))).toEqual([
-      "#F2EEEA",
-      "#D9D9D6",
-      "#1ED760",
-      "#0B0B0B",
+      "#D7FB41",
+      "#3772FF",
+      "#F037A4",
+      "#C5FFFD",
+      "#FF4401",
+      "#ADBDFF",
+      "#01161E",
+      "#FFFFFF",
     ]);
   },
   "stage.orbit": () => {

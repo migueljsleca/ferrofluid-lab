@@ -477,15 +477,6 @@ export const ferroLookSection: Section = {
       performanceReason: "Rebuilds the small prefiltered studio environment once per value.",
     }),
     grain: slider(T.grain, "Film grain", R.grain, D.grain, 0.01),
-    backdrop: {
-      actions: FERRO_BACKDROP_ACTIONS.map(({ label, value }) => ({ label, value })),
-      applicability: always,
-      label: "Backdrop",
-      performanceReason: "A backdrop preset only changes the runtime background fill.",
-      performanceRole: "responsiveness",
-      target: T.backdrop,
-      type: "actions",
-    },
   },
   id: "look",
   title: "Look",
@@ -518,6 +509,25 @@ export const ferroBackgroundSection: Section = {
     { columns: 2, controls: ["includeBackground", "background"], layout: "inline" },
   ],
   title: "Background",
+};
+
+// Its own section: the runtime folds the Background section into Setup only
+// while it holds just the switch and colour, so the swatches live here.
+export const ferroBackdropSection: Section = {
+  controls: {
+    backdrop: {
+      actions: FERRO_BACKDROP_ACTIONS.map(({ label, value }) => ({ label, value })),
+      applicability: always,
+      description: "Flux V2 colours. Clicking one also turns Background on.",
+      label: "Presets",
+      performanceReason: "A backdrop preset only changes the runtime background fill.",
+      performanceRole: "responsiveness",
+      target: T.backdrop,
+      type: "actions",
+    },
+  },
+  id: "backdrop",
+  title: "Backdrop",
 };
 
 const wrapSlider = (

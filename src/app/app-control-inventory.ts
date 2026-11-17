@@ -108,9 +108,9 @@ export const appControlSectionInventory: readonly ToolcraftControlSectionInvento
     entityId: "fluid-look",
     finiteSelectors: [],
     groupingReason:
-      "Fluid colour, gloss, softbox, rim light, grain and backdrop presets define the photographic look.",
+      "Fluid colour, gloss, softbox, rim light and grain define the photographic look.",
     id: "look",
-    targets: [T.fluidColor, T.gloss, T.keyLight, T.rimColor, T.rimLight, T.grain, T.backdrop],
+    targets: [T.fluidColor, T.gloss, T.keyLight, T.rimColor, T.rimLight, T.grain],
     title: "Look",
   },
   {
@@ -128,6 +128,15 @@ export const appControlSectionInventory: readonly ToolcraftControlSectionInvento
     id: "background",
     targets: [T.includeBackground, T.background],
     title: "Background",
+  },
+  {
+    entity: "Backdrop colour presets",
+    entityId: "backdrop-presets",
+    finiteSelectors: [],
+    groupingReason: "One-click Flux V2 colours that switch Background on and set its colour.",
+    id: "backdrop",
+    targets: [T.backdrop],
+    title: "Backdrop",
   },
   {
     entity: "Image delivery",
