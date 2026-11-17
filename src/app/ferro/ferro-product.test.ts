@@ -14,9 +14,11 @@ import {
 } from "./ferro-audio";
 import { getFerroPreviewBacking } from "./ferro-canvas";
 import { FERRO_SILENT as FERRO_SILENT_LEVELS } from "./ferro-audio";
-import { getFerroObjectRect } from "./ferro-bounds";
+import { ferroFibonacciDirection, getFerroObjectRect, measureFerroObject } from "./ferro-bounds";
+import { FERRO_BASE_SHAPES, getFerroBaseShapeFactor, getFerroBaseShapeMaxFactor } from "./ferro-base-shape";
+import { FERRO_RANDOMIZE_ACTION, getFerroRandomValues } from "./ferro-randomize";
 import { FERRO_EXPORT_MAX_PIXELS, getFerroExportSupersample } from "./ferro-export";
-import { canFerroCropToObject } from "./ferro-frame";
+import { canFerroCropToObject, getFerroLoopRectFor } from "./ferro-frame";
 import {
   FERRO_DEFAULTS,
   FERRO_QUALITY,
@@ -47,6 +49,8 @@ function paramsWith(values: Record<string, unknown>): FerroParams {
 }
 
 const sliderKeys: Readonly<Record<string, keyof typeof FERRO_RANGES>> = {
+  [T.shapeBlend]: "shapeBlend",
+  [T.shapeRoundness]: "shapeRoundness",
   [T.size]: "size",
   [T.wobble]: "wobble",
   [T.frequency]: "frequency",
@@ -277,6 +281,47 @@ const checks: Record<string, Check> = {
     expect(paramsWith({ [T.wrapLayer]: "front" }).wrapLayer).toBe("front");
     expect(paramsWith({ [T.wrapLayer]: "nope" }).wrapLayer).toBe("all");
   },
+  "ferro.randomize": () => {
+    let seed = 7;
+    const rng = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+    const rolls = Array.from({ length: 40 }, () => getFerroRandomValues(rng));
+    // Every roll stays inside the slider ranges and reads back unchanged.
+    for (const roll of rolls) {
+      const params = paramsWith(roll);
+      expect(params.mode).toBe("blob");
+      expect(params.wobble).toBe(roll[T.wobble]);
+      expect(params.spikeCount).toBe(roll[T.spikeCount]);
+      expect(params.pose.position).toEqual(roll[T.pose] && (roll[T.pose] as { position: number[] }).position);
+      expect(roll[T.fluidColor]).toBeUndefined();
+      expect(roll[T.background]).toBeUndefined();
+    }
+    expect(new Set(rolls.map((roll) => roll[T.baseShape])).size).toBeGreaterThan(3);
+    expect(new Set(rolls.map((roll) => JSON.stringify(roll))).size).toBe(rolls.length);
+    const commands: unknown[] = [];
+    handleFerroPanelAction({
+      action: { ...FERRO_RANDOMIZE_ACTION },
+      dispatch: (command: unknown) => commands.push(command),
+    } as unknown as Parameters<typeof handleFerroPanelAction>[0]);
+    expect(commands).toEqual([expect.objectContaining({ label: "Randomize", type: "controls.apply" })]);
+  },
+  "ferro.base-shape": () => {
+    expect(optionValues(T.baseShape)).toEqual(["sphere", "cube", "pyramid", "diamond", "pill", "star"]);
+    expect(paramsWith({}).baseShape).toBe("sphere");
+    expect(paramsWith({ [T.baseShape]: "nope" }).baseShape).toBe("sphere");
+    const up: [number, number, number] = [0, 1, 0];
+    const corner: [number, number, number] = [1 / Math.sqrt(3), 1 / Math.sqrt(3), 1 / Math.sqrt(3)];
+    expect(getFerroBaseShapeFactor(up, "sphere", 1, 0.35)).toBe(1);
+    // Cube corners stick out further than face centres; blend 0 is the sphere.
+    expect(getFerroBaseShapeFactor(corner, "cube", 1, 0)).toBeGreaterThan(getFerroBaseShapeFactor(up, "cube", 1, 0) * 1.5);
+    expect(getFerroBaseShapeFactor(corner, "cube", 0, 0)).toBe(1);
+    // Roundness pulls the corners in.
+    expect(getFerroBaseShapeFactor(corner, "cube", 1, 1)).toBeLessThan(getFerroBaseShapeFactor(corner, "cube", 1, 0));
+    for (const { value } of FERRO_BASE_SHAPES) {
+      const shaped = paramsWith({ [T.baseShape]: value, [T.shapeRoundness]: 0 });
+      expect(getFerroExtentRadius(shaped)).toBeGreaterThanOrEqual(getFerroExtentRadius(paramsWith({})) * 0.99);
+      expect(getFerroBaseShapeMaxFactor(value, 1, 0)).toBeGreaterThanOrEqual(getFerroBaseShapeFactor(up, value, 1, 0));
+    }
+  },
   "ferro.backdrop": () => {
     expect(FERRO_BACKDROP_ACTIONS.map(({ value }) => getFerroBackdropColor(value))).toEqual([
       "#D7FB41",
@@ -365,6 +410,70 @@ describe("ferrofluid product behaviour", () => {
       check();
     });
   }
+});
+
+describe("tight crop on base shapes", () => {
+  const dense = Array.from({ length: 40_000 }, (_, i) => ferroFibonacciDirection(i, 40_000));
+  const full = { height: 2304, width: 4096, x: -2048, y: -1152 };
+  const rolls = (() => {
+    let seed = 11;
+    const rng = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+    return Array.from({ length: 24 }, () => getFerroRandomValues(rng));
+  })();
+  const sharp = FERRO_BASE_SHAPES.map(({ value }) => ({
+    ...getFerroPresetValues("preset.calm"),
+    [T.baseShape]: value,
+    [T.shapeRoundness]: 0,
+    [T.lobes]: 0,
+    [T.wobble]: 0.05,
+    [T.pose]: { position: [3, 2.2, 3.3], up: [0, 1, 0] },
+  }));
+  const cases = [...sharp, ...rolls];
+
+  function overshoot(values: Record<string, unknown>, refine: boolean): number {
+    const params = paramsWith(values);
+    const truth = measureFerroObject(params, 0.3, FERRO_SILENT_LEVELS, full, { directions: dense, refine: false });
+    const crop = measureFerroObject(params, 0.3, FERRO_SILENT_LEVELS, full, { refine });
+    if (!truth || !crop) throw new Error("no bounds");
+    const size = Math.max(truth.maxX - truth.minX, truth.maxY - truth.minY);
+    return Math.max(crop.minX - truth.minX, truth.maxX - crop.maxX, crop.minY - truth.minY, truth.maxY - crop.maxY) / size;
+  }
+
+  it("reaches the dense outline on sharp corners, tips and random rolls", () => {
+    // Without refinement the lattice misses corners by more than the 4% margin.
+    expect(Math.max(...sharp.map((values) => overshoot(values, false)))).toBeGreaterThan(0.04);
+    for (const values of cases) expect(overshoot(values, true)).toBeLessThan(0.004);
+  });
+});
+
+describe("crop while playing", () => {
+  it("covers every frame of the loop, droplets included", () => {
+    const full = { height: 2304, width: 4096, x: -2048, y: -1152 };
+    let seed = 5;
+    const rng = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+    const rolls = Array.from({ length: 6 }, () => ({ ...getFerroRandomValues(rng), [T.dropletCount]: 5, [T.dropletSpread]: 2.4 }));
+    for (const values of rolls) {
+      const params = paramsWith(values);
+      const loop = getFerroLoopRectFor(() => params, () => FERRO_SILENT_LEVELS, 4, full);
+      const frozen = getFerroObjectRect(params, 0, FERRO_SILENT_LEVELS, full);
+      let escapesFrozen = false;
+      for (let i = 0; i < 120; i += 1) {
+        const at = getFerroObjectRect(params, i / 120, FERRO_SILENT_LEVELS, full);
+        // Every per-frame crop (which already carries its own 4% margin) sits
+        // inside the loop crop, up to one grid cell of rounding.
+        const grid = 26;
+        expect(at.x).toBeGreaterThanOrEqual(loop.x - grid);
+        expect(at.y).toBeGreaterThanOrEqual(loop.y - grid);
+        expect(at.x + at.width).toBeLessThanOrEqual(loop.x + loop.width + grid);
+        expect(at.y + at.height).toBeLessThanOrEqual(loop.y + loop.height + grid);
+        if (at.x < frozen.x || at.y < frozen.y || at.x + at.width > frozen.x + frozen.width || at.y + at.height > frozen.y + frozen.height) {
+          escapesFrozen = true;
+        }
+      }
+      // The old behaviour (crop frozen at the start frame) loses the droplets.
+      expect(escapesFrozen).toBe(true);
+    }
+  });
 });
 
 describe("hidden finish and shape presets", () => {

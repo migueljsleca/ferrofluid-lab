@@ -4,6 +4,7 @@
 // overflows the stack on Object3D.children: Object3D[]).
 import { ACESFilmicToneMapping, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, DataTexture, RGBAFormat, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, PerspectiveCamera, Plane, PlaneGeometry, PMREMGenerator, Quaternion, Scene, SphereGeometry, SRGBColorSpace, Vector3, WebGLRenderer, } from "./three-untyped";
 import { FERRO_MAX_LOBES, ferroBeginNormal, ferroBeginVertex, ferroFragmentClip, ferroFragmentFilm, ferroFragmentGrain, ferroFragmentPars, ferroFragmentSatin, ferroShapeBeginVertex, ferroVertexPars, } from "./ferro-shader";
+import { FERRO_BASE_SHAPE_INDEX } from "./ferro-base-shape";
 import { buildMeltGeometry, buildThornGeometry, buildWrapGeometry } from "./ferro-shapes";
 import { FERRO_FRAME_FILL, getFerroBlobCamera, getFerroDroplets, getFerroExtentRadius, getFerroPoolHeight, getFerroSurfaceState, } from "./ferro-bounds";
 // Pure framing helpers live in ferro-bounds (shared with the product scene rect).
@@ -31,6 +32,9 @@ function createUniforms() {
         uOctaves: { value: 3 },
         uPhase: { value: 0 },
         uPulse: { value: 1 },
+        uShapeBlend: { value: 1 },
+        uShapeKind: { value: 0 },
+        uShapeRound: { value: 0.35 },
         uSize: { value: 1 },
         uSpikeCount: { value: 300 },
         uSpikeCoverage: { value: 1 },
@@ -399,6 +403,9 @@ export class FerroScene {
         u.uPhase.value = phase;
         u.uMode.value = params.mode === "pool" ? 1 : 0;
         u.uSize.value = params.size;
+        u.uShapeKind.value = FERRO_BASE_SHAPE_INDEX[params.baseShape] ?? 0;
+        u.uShapeBlend.value = params.shapeBlend;
+        u.uShapeRound.value = params.shapeRoundness;
         u.uPulse.value = pulse;
         u.uWobble.value = wobble;
         u.uFreq.value = params.frequency;

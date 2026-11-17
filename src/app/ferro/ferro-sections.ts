@@ -11,6 +11,8 @@ import {
   FERRO_PRESET_ACTIONS,
   FERRO_SHAPE_PRESET_ACTIONS,
 } from "./ferro-presets";
+import { FERRO_BASE_SHAPES } from "./ferro-base-shape";
+import { FERRO_RANDOMIZE_ACTION } from "./ferro-randomize";
 
 type Section = {
   controls: Record<string, ToolcraftControlSchema>;
@@ -29,6 +31,14 @@ const always = { mode: "always" } as const;
 // controls are always shown; Pool simply ignores droplets, lobes and magnet.
 const blobOnly = always;
 const spikeModes = always;
+const shapedOnly = {
+  all: [{ notEquals: "sphere", target: T.baseShape }],
+  mode: "conditional",
+} as const;
+const roundedShapes = {
+  all: [{ notOneOf: ["sphere", "pill"], target: T.baseShape }],
+  mode: "conditional",
+} as const;
 const meltOnly = {
   all: [{ equals: "melt", target: T.mode }],
   mode: "conditional",
@@ -81,6 +91,16 @@ export const ferroFormSection: Section = {
       target: T.presets,
       type: "actions",
     },
+    randomize: {
+      actions: [{ ...FERRO_RANDOMIZE_ACTION }],
+      applicability: always,
+      description: "Rolls a new base shape, surface, spikes, droplets and camera angle. Colour, finish, background and audio stay. Undo steps back.",
+      label: false,
+      performanceReason: "Applies one batch of uniform values to the retained scene.",
+      performanceRole: "responsiveness",
+      target: T.randomize,
+      type: "actions",
+    },
   },
   id: "ferrofluid",
   title: "Ferrofluid",
@@ -88,6 +108,26 @@ export const ferroFormSection: Section = {
 
 export const ferroShapeSection: Section = {
   controls: {
+    baseShape: {
+      applicability: always,
+      defaultValue: D.baseShape,
+      description: "The form the liquid starts from. Wobble, lobes and spikes still sit on top.",
+      keyframeable: false,
+      label: "Base",
+      options: FERRO_BASE_SHAPES.map(({ label, value }) => ({ label, value })),
+      performanceReason: live,
+      performanceRole: "responsiveness",
+      target: T.baseShape,
+      type: "select",
+    },
+    shapeBlend: slider(T.shapeBlend, "Shape blend", R.shapeBlend, D.shapeBlend, 0.01, {
+      applicability: shapedOnly,
+      description: "0 is the sphere, 1 the full shape; in between gives half-melted forms.",
+    }),
+    shapeRoundness: slider(T.shapeRoundness, "Roundness", R.shapeRoundness, D.shapeRoundness, 0.01, {
+      applicability: roundedShapes,
+      description: "Softens the corners and edges of the base shape.",
+    }),
     size: slider(T.size, "Size", R.size, D.size, 0.01),
     wobble: slider(T.wobble, "Wobble", R.wobble, D.wobble, 0.01, {
       description: "How far the organic noise pushes the surface in and out.",

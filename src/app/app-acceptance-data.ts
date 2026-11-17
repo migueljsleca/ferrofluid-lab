@@ -6,6 +6,8 @@ import type {
 import { appSchema } from "./app-schema";
 import { FERRO_TARGETS as T } from "./ferro/ferro-params";
 import { FERRO_BACKDROP_ACTIONS } from "./ferro/ferro-presets";
+import { FERRO_BASE_SHAPES } from "./ferro/ferro-base-shape";
+import { FERRO_RANDOMIZE_ACTION } from "./ferro/ferro-randomize";
 import { FERRO_LOOP_SECONDS } from "./ferro/ferro-timeline";
 
 export { appControlSectionInventory } from "./app-control-inventory";
@@ -154,6 +156,8 @@ function controlRow(
 }
 
 const sliderRows: readonly [string, string, string][] = [
+  [T.shapeBlend, "Shape blend", "The blob morphs between the sphere and the chosen base shape."],
+  [T.shapeRoundness, "Roundness", "The corners of the base shape soften or sharpen."],
   [T.size, "Size", "The blob grows or shrinks in the frame."],
   [T.wobble, "Wobble", "The surface lumps deepen or flatten."],
   [T.frequency, "Noise scale", "The lumps become smaller or larger."],
@@ -205,6 +209,10 @@ const ferroAcceptance: readonly ToolcraftComponentAcceptance[] = [
     target: "canvas.size.width",
     userAction: "Edit Canvas width and zoom, move and collapse Controls, wait for persistence, and reload.",
   },
+  controlRow("ferro.randomize", T.randomize, "actions", "Randomize rolls a new base shape, surface, spikes and camera angle.", {
+    actionCoverage: [FERRO_RANDOMIZE_ACTION.value],
+    evidence: "rendered-pixels",
+  }),
   controlRow("ferro.presets", T.presets, "actions", "Each preset changes the rendered fluid state.", {
     actionCoverage: ["preset.calm", "preset.droplets", "preset.half", "preset.full", "preset.pool"],
     evidence: "rendered-pixels",
@@ -253,6 +261,9 @@ const ferroAcceptance: readonly ToolcraftComponentAcceptance[] = [
     target: T.pose,
     userAction: "Drag the gizmo, snap an axis, drag the fluid, Space-drag the canvas, undo and reset.",
   },
+  controlRow("ferro.base-shape", T.baseShape, "select", "The blob takes the selected base shape (cube, pyramid, diamond, pill or star) under its liquid surface.", {
+    optionCoverage: FERRO_BASE_SHAPES.map(({ value }) => value),
+  }),
   controlRow("ferro.quality", T.quality, "segmented", "Draft, Balanced and High change preview sharpness and mesh density.", {
     optionCoverage: ["draft", "balanced", "high"],
   }),

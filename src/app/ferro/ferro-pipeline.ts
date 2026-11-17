@@ -23,6 +23,9 @@ type FerroPasses = {
 
 /** Continuous product parameters edited by dragging (sliders, orbit gizmo). */
 export const FERRO_DRAG_TARGETS = [
+  T.baseShape,
+  T.shapeBlend,
+  T.shapeRoundness,
   T.size,
   T.wobble,
   T.frequency,
@@ -89,6 +92,7 @@ export const FERRO_DRAG_TARGETS = [
 export const FERRO_CHANGE_TARGETS = [
   T.mode,
   T.presets,
+  T.randomize,
   T.audioEnabled,
   T.audioSource,
   T.audioFile,

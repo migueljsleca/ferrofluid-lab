@@ -8,6 +8,8 @@
  * loop) with integer cycle counts, so every animation is a seamless forward loop.
  */
 
+import { ferroBaseShapeGlsl } from "./ferro-base-shape";
+
 export const FERRO_MAX_LOBES = 8;
 
 export const ferroUniformDeclarations = /* glsl */ `
@@ -30,6 +32,9 @@ uniform float uSpikeCoverage;
 uniform vec3 uMagnet;
 uniform float uSpikeJitter;
 uniform float uSpikeMotion;
+uniform float uShapeKind;
+uniform float uShapeBlend;
+uniform float uShapeRound;
 `;
 
 /* Ashima/stegu 3D simplex noise (MIT). */
@@ -263,8 +268,9 @@ float ferroBlobSpikes(vec3 u) {
   return field;
 }
 
+${ferroBaseShapeGlsl}
 float ferroBlobRadius(vec3 u) {
-  float r = 0.8;
+  float r = 0.8 * ferroBaseShapeFactor(u);
   r += uWobble * 0.32 * ferroFbm(u * uFreq);
   for (int i = 0; i < ${FERRO_MAX_LOBES}; i++) {
     if (float(i) >= uLobeCount) break;

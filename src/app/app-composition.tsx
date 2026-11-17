@@ -10,10 +10,15 @@ import { getFerroProductFrame, getFerroSceneRect } from "./ferro/ferro-frame";
 import { FERRO_TARGETS } from "./ferro/ferro-params";
 import { ferroPipelineRegistration } from "./ferro/ferro-pipeline";
 import { getFerroBackdropColor, getFerroPresetValues } from "./ferro/ferro-presets";
+import { FERRO_RANDOMIZE_ACTION, getFerroRandomValues } from "./ferro/ferro-randomize";
 
 export { getFerroSceneRect };
 
 export function handleFerroPanelAction({ action, dispatch }: ToolcraftPanelActionContext): void {
+  if (action.value === FERRO_RANDOMIZE_ACTION.value) {
+    dispatch({ label: "Randomize", type: "controls.apply", values: getFerroRandomValues() });
+    return;
+  }
   const preset = getFerroPresetValues(action.value);
   if (preset) {
     dispatch({

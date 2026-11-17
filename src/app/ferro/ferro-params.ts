@@ -5,6 +5,8 @@
  * these pure readers so preview, export and tests share one value model.
  */
 
+import type { FerroBaseShape } from "./ferro-base-shape";
+
 export type FerroMode = "blob" | "pool" | "melt" | "thorns" | "wrap";
 export type FerroWrapLayer = "all" | "front" | "back";
 export type FerroFinish = "ferrofluid" | "chrome" | "iridescent";
@@ -25,6 +27,9 @@ export type FerroPose = Readonly<{
 
 export type FerroParams = Readonly<{
   mode: FerroMode;
+  baseShape: FerroBaseShape;
+  shapeBlend: number;
+  shapeRoundness: number;
   size: number;
   wobble: number;
   frequency: number;
@@ -101,6 +106,7 @@ export type FerroParams = Readonly<{
 export const FERRO_TARGETS = {
   mode: "fluid.mode",
   presets: "fluid.presets",
+  randomize: "fluid.randomize",
   shapePresets: "fluid.shapePresets",
   meltArms: "melt.arms",
   meltArmLength: "melt.armLength",
@@ -135,6 +141,9 @@ export const FERRO_TARGETS = {
   wrapSubject: "wrap.subject",
   wrapSubjectSize: "wrap.subjectSize",
   wrapLayer: "wrap.layer",
+  baseShape: "shape.base",
+  shapeBlend: "shape.blend",
+  shapeRoundness: "shape.roundness",
   size: "shape.size",
   wobble: "shape.wobble",
   frequency: "shape.frequency",
@@ -219,6 +228,9 @@ export const FERRO_DEFAULTS = {
   wrapSeed: 7,
   wrapSubjectSize: 0.85,
   wrapLayer: "all" as FerroWrapLayer,
+  baseShape: "sphere" as FerroBaseShape,
+  shapeBlend: 1,
+  shapeRoundness: 0.35,
   size: 1,
   wobble: 0.55,
   frequency: 0.55,
@@ -259,6 +271,8 @@ export const FERRO_DEFAULTS = {
 } as const;
 
 export const FERRO_RANGES = {
+  shapeBlend: { min: 0, max: 1 },
+  shapeRoundness: { min: 0, max: 1 },
   size: { min: 0.5, max: 1.6 },
   wobble: { min: 0, max: 1 },
   frequency: { min: 0.3, max: 3 },
@@ -319,6 +333,8 @@ export const FERRO_RANGES = {
   rimLight: { min: 0, max: 2 },
   grain: { min: 0, max: 1 },
 } as const;
+
+const FERRO_BASE_SHAPE_VALUES: readonly FerroBaseShape[] = ["sphere", "cube", "pyramid", "diamond", "pill", "star"];
 
 type NumericKey = keyof typeof FERRO_RANGES;
 
@@ -381,6 +397,11 @@ export function readFerroParams(
   const source = values[t.audioSource];
   return {
     mode,
+    baseShape: FERRO_BASE_SHAPE_VALUES.includes(values[t.baseShape] as FerroBaseShape)
+      ? (values[t.baseShape] as FerroBaseShape)
+      : FERRO_DEFAULTS.baseShape,
+    shapeBlend: readNumber(values[t.shapeBlend], "shapeBlend"),
+    shapeRoundness: readNumber(values[t.shapeRoundness], "shapeRoundness"),
     size: readNumber(values[t.size], "size"),
     wobble: readNumber(values[t.wobble], "wobble"),
     frequency: readNumber(values[t.frequency], "frequency"),

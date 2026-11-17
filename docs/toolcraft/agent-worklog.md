@@ -6,9 +6,53 @@ Mode: product
 
 Ferrofluid Lab: a WebGL (Three.js r185) designer for a glossy black ferrofluid object for the Spotify "Strange Attraction" concept. Calm morphing blob, Pool puddle, rhythmic magnetic spikes, audio reactivity, orbit, transparent PNG and seamless video loops.
 
-Active change: ferro-027
+Active change: ferro-031
 
 ## Decision Trail
+
+### ferro-031 — Crop covers the whole loop while playing
+
+- Change ID: ferro-031
+- Entry type: focused
+- Request: "sometimes there's these new shapes and they have droplets and when they are animating it gets cut out ... out of the frame" (screenshot: an orbiting droplet clipped at the top edge).
+- Root cause: during playback the runtime keeps live time as an overlay and computes the product scene frame from the committed state (`useToolcraftCommittedSelector`), whose time stays where playback started. The crop therefore froze at the start frame while the canvas rendered live time; slow lobe motion stayed inside the 4% margin, orbiting droplets (now common via Randomize) did not. Pre-existing since ferro-026, exposed by droplets.
+- Changed owner: `ferro-frame.ts` (when `timeline.isPlaying`, the product frame is `getFerroLoopRect`: union of exact per-time extents at 32-96 evenly spaced loop times (12 per morph cycle, 16 per auto-rotate turn), cached on values/media/duration/size/envelope since committed state does not change during playback; paused keeps the exact tight crop for PNG), `ferro-bounds.ts` (`unionFerroBounds`, `getFerroRectFromBounds`), product test "crop while playing" (6 seeded rolls with 5 droplets at spread 2.4: all 120 per-frame crops sit inside the loop crop; the frozen start-frame crop is escaped in every roll).
+- User-visible result: in the :3002 preview the scene box was 492x468 paused, 648x588 playing, and tight again when paused.
+- Verification: `tsc` clean; `npx vitest run src` 769 passed / 9 skipped. Loop crop costs 53-112 ms once per settings change while playing. Playback frames not sampled in the browser (pane hidden, so animation frames do not run). Playwright not run.
+- Risks: Risk: changing a slider while playing recomputes the loop crop (~50-110 ms) per committed change. Risk: Export PNG while playing uses the looser loop crop; pause first for the tightest still.
+
+### ferro-030 — Tight crop reaches sharp corners of base shapes
+
+- Change ID: ferro-030
+- Entry type: focused
+- Request: "i think we have the shape in a frame that is cutting out sometimes ... i think its the new shapes".
+- Root cause: the CPU silhouette samples 900 Fibonacci directions (~7 degrees apart). That was enough for round blobs but misses sharp pyramid/diamond vertices, cube edges and star tips; measured against a 40,000-direction outline at Roundness 0 from an oblique angle the crop fell short by pyramid 4.3%, diamond 3.5%, cube 1.1%, star 0.8%, eating the whole 4% margin (spikes and other angles push it past).
+- Changed owner: `ferro-bounds.ts` (new `measureFerroObject` returns the raw extent; after the lattice, a per-edge hill climb (4 to 0.25 degree steps, 8 directions) moves from the best sample toward each frame edge and includes the true outline point; `getFerroObjectRect` applies margin/grid to it; `getFerroSilhouetteSamples` takes an optional direction set), product test "tight crop on base shapes" (6 sharp shapes + 24 seeded random rolls must reach the dense outline within 0.4%; it also asserts the old lattice-only path misses by more than 4%).
+- User-visible result: after: 0.00% miss for every shape; 16 Randomize rolls in the :3002 preview never touch the canvas edge. Cost about 2 ms per crop evaluation.
+- Verification: `tsc` clean; `npx vitest run src` 768 passed / 9 skipped. Playwright not run (laptop resources).
+- Risks: Risk: the hill climb finds the nearest local extreme; a narrow feature far from every lattice sample could still be missed, but the dense-outline test covers all shapes and random rolls.
+
+### ferro-029 — Randomize button
+
+- Change ID: ferro-029
+- Entry type: focused
+- Request: "can we add a randomizer".
+- Changed owner: new `ferro-randomize.ts` (`getFerroRandomValues(rng)`: curated ranges over base shape, blend, roundness, size, wobble, noise scale, lobes, droplets (30% of rolls), spikes (70% of rolls: amount, density, height, sharpness, softness, coverage, magnet, jitter) and a gentle orbit angle (azimuth ±35°, elevation -20..30°, Distance 1); shaped rolls keep wobble/lobes low so the shape reads), `ferro-sections.ts` (full-width Randomize action under the Ferrofluid presets), `app-composition.tsx` (one `controls.apply` labelled "Randomize", so Undo steps back), `ferro-params.ts` (`fluid.randomize`), inventory, pipeline target, acceptance row, product test (40 seeded rolls stay in range, vary shapes, never touch colour/background), browser case.
+- Decision: Curated ranges instead of full slider ranges so every roll is a usable composition. Colour, finish, gloss, lights, background and audio are left alone, like the presets.
+- User-visible result: two clicks in the :3002 preview gave a lumpy smooth form and then a spiky one from a new angle; no console errors.
+- Verification: `tsc` clean; `npx vitest run src` 767 passed / 9 skipped. Playwright not run (laptop resources).
+- Risks: Risk: a roll can land the spiky side facing away from the camera; roll again or orbit.
+
+### ferro-028 — Base shapes for the Blob
+
+- Change ID: ferro-028
+- Entry type: focused
+- Request: "instead of just relying on the sphere as the main shape i would like to add like maybe like a cube or triangle or some more weird shapes ... more variety to my outputs"; agreed list: Sphere, Cube, Pyramid, Diamond, Pill, Star plus Shape blend and Roundness.
+- Changed owner: new `ferro-base-shape.ts` (one radial factor per shape: rounded polyhedra as 1/smooth-max over scaled face planes for cube, centroid-centred tetrahedron and a 1.25x tall octahedron; analytic capsule; puffy 5-point star in the camera-facing XY plane; CPU function, cached max factor and the matching GLSL), `ferro-shader.ts` (3 uniforms; the 0.8 core radius is multiplied by `ferroBaseShapeFactor(u)`; normals stay finite-difference), `ferro-scene.js` (uniforms), `ferro-bounds.ts` (silhouette uses the same factor; extent radius adds the shape's largest direction so the camera fit never crops), `ferro-params.ts` (`shape.base`, `shape.blend`, `shape.roundness`), `ferro-sections.ts` (Shape › Base select, Shape blend and Roundness; blend hidden for Sphere, roundness hidden for Sphere and Pill), pipeline targets, inventory (branch selector), acceptance rows, product test, browser cases.
+- Decision: Only shapes every point of which can be reached in a straight line from the centre are possible on the radial blob (no torus/knot; those need their own mesh). Presets do not set the base shape, so Calm Blob / Half Spikes / Full Spikes combine with any shape; Pool ignores it.
+- User-visible result: in the :3002 preview (Lobes 0, Wobble 0.1) each shape reads clearly (rounded cube, pyramid, diamond, pill, starfish star); Cube + Half Spikes shows spikes rising from the cube; no console errors.
+- Verification: `tsc` clean; `npx vitest run src` 766 passed / 9 skipped (new `ferro.base-shape` check: options, fallback, cube corner > face, blend 0 = sphere, roundness pulls corners in, extent radius never below the sphere's). Playwright not run (laptop resources).
+- Risks: Risk: with the default 5 lobes and 0.55 wobble the base shape is partly hidden; lower Lobes/Wobble for crisp shapes. Risk: very sharp corners (Roundness 0) can look faceted at Draft quality.
 
 ### ferro-027 — Flux V2 backdrop colour presets
 

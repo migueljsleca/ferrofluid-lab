@@ -11,7 +11,7 @@ export const appControlSectionInventory: readonly ToolcraftControlSectionInvento
     id: "ferrofluid",
     splitReason:
       "Choosing the form and applying presets is the first task; each form's own shape settings follow in their stage sections.",
-    targets: [T.presets],
+    targets: [T.presets, T.randomize],
     workflowStage: "form-choice",
     title: "Ferrofluid",
   },
@@ -19,14 +19,15 @@ export const appControlSectionInventory: readonly ToolcraftControlSectionInvento
     entity: "Fluid surface shape",
     entityId: "fluid-shape",
     finiteSelectors: [
+      { reason: "Base shape picks the starting form; blend and roundness apply only to non-sphere shapes.", role: "branch", target: T.baseShape, affectedTargets: [] },
       { reason: "Detail changes only the number of noise octaves on the surface.", role: "parameter", target: T.detail },
       { reason: "Morph speed changes only how many morph cycles fit in one loop.", role: "parameter", target: T.morph },
       { reason: "Lobes changes only how many metaball bumps the blob carries.", role: "parameter", target: T.lobes },
     ],
     groupingReason:
-      "Size, noise wobble, noise scale, detail, morph speed and lobes together define the smooth calm surface before spikes.",
+      "Base shape, blend, roundness, size, noise wobble, noise scale, detail, morph speed and lobes together define the smooth calm surface before spikes.",
     id: "shape",
-    targets: [T.size, T.wobble, T.frequency, T.detail, T.morph, T.lobes],
+    targets: [T.baseShape, T.shapeBlend, T.shapeRoundness, T.size, T.wobble, T.frequency, T.detail, T.morph, T.lobes],
     title: "Shape",
   },
   {

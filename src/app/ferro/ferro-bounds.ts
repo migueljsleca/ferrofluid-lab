@@ -10,6 +10,7 @@
  * clips.
  */
 import type { FerroAudioLevels } from "./ferro-audio";
+import { getFerroBaseShapeFactor, getFerroBaseShapeMaxFactor } from "./ferro-base-shape";
 import type { FerroParams, FerroPose } from "./ferro-params";
 
 type Vec3 = [number, number, number];
@@ -217,7 +218,9 @@ export function getFerroExtentRadius(params: FerroParams): number {
   }
   const wobble = params.wobble * (1 + 1.6 * audio) * 0.32 * 0.85 + 0.08 * audio;
   const lobes = params.lobes > 0 ? FERRO_LOBE_AMPLITUDE * (1 + 0.4 * audio) * 1.05 : 0;
-  const body = (1 + wobble + lobes + spikeHeight * growth * 1.08) * params.size * pulse;
+  // The base shape scales the 0.8 core radius; its largest direction sets the fit.
+  const shape = 0.8 * (getFerroBaseShapeMaxFactor(params.baseShape, params.shapeBlend, params.shapeRoundness) - 1);
+  const body = (1 + shape + wobble + lobes + spikeHeight * growth * 1.08) * params.size * pulse;
   const droplets = params.dropletCount > 0
     ? (params.dropletSpread * 1.15 + params.dropletSize * 1.35 + 0.18) * params.size * pulse
     : 0;
@@ -287,7 +290,7 @@ export function getFerroBlobCamera(
 /* --------------------------------------------------------- silhouette -- */
 
 function blobRadius(u: Vec3, params: FerroParams, surface: FerroSurfaceState, extra: number): number {
-  let r = 0.8;
+  let r = 0.8 * getFerroBaseShapeFactor(u, params.baseShape, params.shapeBlend, params.shapeRoundness);
   r += surface.wobble * 0.32 * ferroFbm([u[0] * params.frequency, u[1] * params.frequency, u[2] * params.frequency], params.detail, surface.phase, params.morph);
   for (let i = 0; i < surface.lobeCount; i += 1) {
     const lobe = surface.lobes[i];
@@ -334,6 +337,7 @@ const SAMPLE_DIRECTIONS = (() => {
 export function getFerroSilhouetteSamples(
   params: FerroParams,
   surface: FerroSurfaceState,
+  directions: readonly Vec3[] = SAMPLE_DIRECTIONS,
 ): { points: Vec3[]; spheres: { center: Vec3; radius: number }[] } {
   const points: Vec3[] = [];
   const spheres: { center: Vec3; radius: number }[] = [];
@@ -360,7 +364,7 @@ export function getFerroSilhouetteSamples(
     }
     return { points, spheres };
   }
-  for (const u of SAMPLE_DIRECTIONS) {
+  for (const u of directions) {
     const r = blobRadius(u, params, surface, 0);
     points.push([u[0] * r, u[1] * r, u[2] * r]);
   }
@@ -382,17 +386,38 @@ export function getFerroSilhouetteSamples(
 
 /* -------------------------------------------------------- projection -- */
 
+export type FerroObjectBounds = Readonly<{ maxX: number; maxY: number; minX: number; minY: number }>;
+
+/** Tangent offsets (degrees) the edge refinement climbs with, coarse to fine. */
+const REFINE_STEPS = [4, 2, 1, 0.5, 0.25].map((deg) => (deg * Math.PI) / 180);
+
+function rotateToward(u: Vec3, angle: number, theta: number): Vec3 {
+  const helper: Vec3 = Math.abs(u[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+  const t = normalize(cross(helper, u));
+  const b = cross(u, t);
+  const c = Math.cos(angle);
+  const sn = Math.sin(angle);
+  const ct = Math.cos(theta);
+  const st = Math.sin(theta);
+  return normalize([
+    u[0] * c + (t[0] * ct + b[0] * st) * sn,
+    u[1] * c + (t[1] * ct + b[1] * st) * sn,
+    u[2] * c + (t[2] * ct + b[2] * st) * sn,
+  ]);
+}
+
 /**
- * Projects the object for the full product frame and returns the tight crop
- * rect (world units, same space as `fullFrame`), with an even margin and
- * outward rounding to a coarse grid so playback does not resize every frame.
+ * Raw projected extent of the object in full-frame pixels (no margin, no
+ * grid). `directions` overrides the body sample lattice and `refine` turns
+ * the per-edge hill climb on or off (tests compare against a dense lattice).
  */
-export function getFerroObjectRect(
+export function measureFerroObject(
   params: FerroParams,
   progress: number,
   audio: FerroAudioLevels,
   fullFrame: FerroRect,
-): FerroRect {
+  options: Readonly<{ directions?: readonly Vec3[]; refine?: boolean }> = {},
+): FerroObjectBounds | null {
   const surface = getFerroSurfaceState(params, progress, audio);
   const aspect = fullFrame.width / fullFrame.height;
   const camera = getFerroBlobCamera(params, aspect);
@@ -411,31 +436,120 @@ export function getFerroObjectRect(
   let minY = Infinity;
   let maxX = -Infinity;
   let maxY = -Infinity;
-  const include = (p: Vec3, radius: number): void => {
+  const project = (p: Vec3, radius: number): [number, number, number, number] | null => {
     // Object.rotation.y (auto-rotate) about the vertical axis.
     const x = p[0] * cosS + p[2] * sinS;
     const z = -p[0] * sinS + p[2] * cosS;
     const v: Vec3 = [x - camera.position[0], p[1] - camera.position[1], z - camera.position[2]];
     const depth = -dot(v, zAxis);
-    if (depth <= 1e-4) return;
+    if (depth <= 1e-4) return null;
     const scale = 1 / (depth * tanHalf);
     const ndcX = (dot(v, xAxis) * scale) / aspect;
     const ndcY = dot(v, yAxis) * scale;
     const rx = (radius * scale) / aspect;
     const ry = radius * scale;
-    const px = ((ndcX + 1) / 2) * fullFrame.width;
-    const py = ((1 - ndcY) / 2) * fullFrame.height;
-    const hx = (rx / 2) * fullFrame.width;
-    const hy = (ry / 2) * fullFrame.height;
-    minX = Math.min(minX, px - hx);
-    maxX = Math.max(maxX, px + hx);
-    minY = Math.min(minY, py - hy);
-    maxY = Math.max(maxY, py + hy);
+    return [
+      ((ndcX + 1) / 2) * fullFrame.width,
+      ((1 - ndcY) / 2) * fullFrame.height,
+      (rx / 2) * fullFrame.width,
+      (ry / 2) * fullFrame.height,
+    ];
   };
-  const { points, spheres } = getFerroSilhouetteSamples(params, surface);
+  const include = (p: Vec3, radius: number): void => {
+    const q = project(p, radius);
+    if (!q) return;
+    minX = Math.min(minX, q[0] - q[2]);
+    maxX = Math.max(maxX, q[0] + q[2]);
+    minY = Math.min(minY, q[1] - q[3]);
+    maxY = Math.max(maxY, q[1] + q[3]);
+  };
+  const { points, spheres } = getFerroSilhouetteSamples(params, surface, options.directions);
   for (const p of points) include(p, 0);
   for (const s of spheres) include(s.center, s.radius);
-  if (!Number.isFinite(minX) || maxX <= minX || maxY <= minY) return fullFrame;
+
+  // The lattice is ~7 degrees apart, which misses sharp corners, edges and
+  // star tips of the base shapes. Climb from the best sample toward each
+  // frame edge so the crop always reaches the true outline.
+  if (params.mode !== "pool" && options.refine !== false) {
+    const directions = options.directions ?? SAMPLE_DIRECTIONS;
+    const body = (u: Vec3): Vec3 => {
+      const r = blobRadius(u, params, surface, 0);
+      return [u[0] * r, u[1] * r, u[2] * r];
+    };
+    const edges: ((q: [number, number, number, number]) => number)[] = [
+      (q) => -q[0],
+      (q) => q[0],
+      (q) => -q[1],
+      (q) => q[1],
+    ];
+    for (const score of edges) {
+      let best: Vec3 | null = null;
+      let bestScore = -Infinity;
+      for (const u of directions) {
+        const q = project(body(u), 0);
+        if (q && score(q) > bestScore) {
+          bestScore = score(q);
+          best = u;
+        }
+      }
+      if (!best) continue;
+      for (const step of REFINE_STEPS) {
+        for (let pass = 0; pass < 3; pass += 1) {
+          let moved = false;
+          for (let k = 0; k < 8; k += 1) {
+            const candidate = rotateToward(best, step, (k / 8) * Math.PI * 2);
+            const q = project(body(candidate), 0);
+            if (q && score(q) > bestScore) {
+              bestScore = score(q);
+              best = candidate;
+              moved = true;
+            }
+          }
+          if (!moved) break;
+        }
+      }
+      include(body(best), 0);
+    }
+  }
+  if (!Number.isFinite(minX) || maxX <= minX || maxY <= minY) return null;
+  return { maxX, maxY, minX, minY };
+}
+
+/**
+ * Projects the object for the full product frame and returns the tight crop
+ * rect (world units, same space as `fullFrame`), with an even margin and
+ * outward rounding to a coarse grid so playback does not resize every frame.
+ */
+export function getFerroObjectRect(
+  params: FerroParams,
+  progress: number,
+  audio: FerroAudioLevels,
+  fullFrame: FerroRect,
+): FerroRect {
+  return getFerroRectFromBounds(measureFerroObject(params, progress, audio, fullFrame), fullFrame);
+}
+
+/** Union of measured extents (null entries are skipped). */
+export function unionFerroBounds(list: readonly (FerroObjectBounds | null)[]): FerroObjectBounds | null {
+  let out: FerroObjectBounds | null = null;
+  for (const b of list) {
+    if (!b) continue;
+    out = out
+      ? {
+          maxX: Math.max(out.maxX, b.maxX),
+          maxY: Math.max(out.maxY, b.maxY),
+          minX: Math.min(out.minX, b.minX),
+          minY: Math.min(out.minY, b.minY),
+        }
+      : b;
+  }
+  return out;
+}
+
+/** Crop rect for a raw extent: even margin, outward rounding to a coarse grid. */
+export function getFerroRectFromBounds(bounds: FerroObjectBounds | null, fullFrame: FerroRect): FerroRect {
+  if (!bounds) return fullFrame;
+  const { maxX, maxY, minX, minY } = bounds;
   const margin = FERRO_CROP_MARGIN * Math.max(maxX - minX, maxY - minY);
   const grid = Math.max(2, Math.round(Math.max(fullFrame.width, fullFrame.height) / 160));
   const x0 = Math.floor((fullFrame.x + minX - margin) / grid) * grid;

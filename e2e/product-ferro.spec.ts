@@ -215,6 +215,10 @@ const controlCases: Record<string, ControlCase> = {
       async (page) => page.getByRole("button", { name: "Calm Blob", exact: true }).click(),
     ],
   },
+  "ferro.randomize": { act: async (page) => page.getByRole("button", { name: "Randomize", exact: true }).click() },
+  "ferro.base-shape": { act: pick(T.baseShape, "Cube") },
+  [`ferro.${T.shapeBlend}`]: { act: slider(T.shapeBlend, "Home"), prepare: [pick(T.baseShape, "Cube")] },
+  [`ferro.${T.shapeRoundness}`]: { act: slider(T.shapeRoundness, "Home"), prepare: [pick(T.baseShape, "Cube")] },
   "ferro.backdrop": {
     act: async (page) => page.getByRole("button", { name: "Crayola Blue", exact: true }).click(),
     selector: '[aria-label="Canvas viewport"]',
