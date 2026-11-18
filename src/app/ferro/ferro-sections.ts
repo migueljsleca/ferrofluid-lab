@@ -12,6 +12,7 @@ import {
   FERRO_SHAPE_PRESET_ACTIONS,
 } from "./ferro-presets";
 import { FERRO_BASE_SHAPES } from "./ferro-base-shape";
+import { FERRO_TRANSPARENT_LOOP_ACTION } from "./ferro-alpha-export";
 import { FERRO_RANDOMIZE_ACTION } from "./ferro-randomize";
 
 type Section = {
@@ -563,6 +564,16 @@ export const ferroBackdropSection: Section = {
       performanceReason: "A backdrop preset only changes the runtime background fill.",
       performanceRole: "responsiveness",
       target: T.backdrop,
+      type: "actions",
+    },
+    transparentLoop: {
+      actions: [{ ...FERRO_TRANSPARENT_LOOP_ACTION }],
+      applicability: always,
+      description: "Downloads the loop as a WebM with a transparent background (VP9 alpha). Ignores Background; uses the Video Export resolution.",
+      label: false,
+      performanceReason: "Offline render of every loop frame plus VP9 alpha encode; runs only on click.",
+      performanceRole: "responsiveness",
+      target: T.transparentLoop,
       type: "actions",
     },
   },

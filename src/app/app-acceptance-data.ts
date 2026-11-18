@@ -7,6 +7,7 @@ import { appSchema } from "./app-schema";
 import { FERRO_TARGETS as T } from "./ferro/ferro-params";
 import { FERRO_BACKDROP_ACTIONS } from "./ferro/ferro-presets";
 import { FERRO_BASE_SHAPES } from "./ferro/ferro-base-shape";
+import { FERRO_TRANSPARENT_LOOP_ACTION } from "./ferro/ferro-alpha-export";
 import { FERRO_RANDOMIZE_ACTION } from "./ferro/ferro-randomize";
 import { FERRO_LOOP_SECONDS } from "./ferro/ferro-timeline";
 
@@ -240,6 +241,13 @@ const ferroAcceptance: readonly ToolcraftComponentAcceptance[] = [
   controlRow("ferro.rim-color", T.rimColor, "color", "The rim reflection takes the selected colour."),
   controlRow("ferro.backdrop", T.backdrop, "actions", "Each backdrop preset turns Background on and changes its colour behind the fluid.", {
     actionCoverage: FERRO_BACKDROP_ACTIONS.map(({ value }) => value),
+  }),
+  controlRow("ferro.transparent-loop", T.transparentLoop, "actions", "Export transparent WebM downloads the seamless loop as VP9 WebM with an alpha channel.", {
+    actionCoverage: [FERRO_TRANSPARENT_LOOP_ACTION.value],
+    automatedTestName: "ferro transparent loop downloads a VP9 alpha WebM",
+    evidence: "exported-bytes",
+    fixture: "calm blob, Background on",
+    userAction: "Click Export transparent WebM and inspect the downloaded WebM for an alpha track.",
   }),
   {
     automated: true,

@@ -17,6 +17,12 @@ import { FERRO_SILENT as FERRO_SILENT_LEVELS } from "./ferro-audio";
 import { ferroFibonacciDirection, getFerroObjectRect, measureFerroObject } from "./ferro-bounds";
 import { FERRO_BASE_SHAPES, getFerroBaseShapeFactor, getFerroBaseShapeMaxFactor } from "./ferro-base-shape";
 import { FERRO_RANDOMIZE_ACTION, getFerroRandomValues } from "./ferro-randomize";
+import {
+  FERRO_TRANSPARENT_LOOP_ACTION,
+  getFerroAlphaBitrate,
+  getFerroLoopFrameTimes,
+  getFerroTransparentFileName,
+} from "./ferro-alpha-export";
 import { FERRO_EXPORT_MAX_PIXELS, getFerroExportSupersample } from "./ferro-export";
 import { canFerroCropToObject, getFerroLoopRectFor } from "./ferro-frame";
 import {
@@ -334,6 +340,20 @@ const checks: Record<string, Check> = {
       "#FFFFFF",
     ]);
   },
+  "ferro.transparent-loop": () => {
+    // One seamless loop: 4 s = 120 frames from 0 to 119/30, the end frame (= frame 0) left out.
+    const times = getFerroLoopFrameTimes(4);
+    expect(times).toHaveLength(120);
+    expect(times[0]).toBe(0);
+    expect(times.at(-1)).toBeCloseTo(119 / 30, 9);
+    expect(getFerroLoopFrameTimes(4.05)).toHaveLength(122);
+    expect(getFerroLoopFrameTimes(0)).toEqual([]);
+    expect(getFerroAlphaBitrate(16, 16)).toBe(2_500_000);
+    expect(getFerroAlphaBitrate(3840, 2160)).toBe(16_000_000);
+    expect(getFerroTransparentFileName(new Date(2026, 10, 18, 9, 5, 7))).toBe("ferrofluid-transparent-20261118-090507.webm");
+    const control = schemaControls.find((item) => item.target === T.transparentLoop) as { actions?: { value: string }[] } | undefined;
+    expect(control?.actions?.map(({ value }) => value)).toEqual([FERRO_TRANSPARENT_LOOP_ACTION.value]);
+  },
   "stage.orbit": () => {
     expect(readFerroPose({ position: [1, 2, 3], up: [0, 1, 0] }).position).toEqual([1, 2, 3]);
     expect(readFerroPose({ position: [0, 0, 0], up: [0, 1, 0] }).position).toEqual([0, 0, 5]);
@@ -410,6 +430,22 @@ describe("ferrofluid product behaviour", () => {
       check();
     });
   }
+});
+
+describe("transparent loop action", () => {
+  it("routes to the alpha export and reports a readable error instead of throwing", async () => {
+    const feedback: unknown[] = [];
+    const result = handleFerroPanelAction({
+      action: { ...FERRO_TRANSPARENT_LOOP_ACTION },
+      dispatch: () => undefined,
+      reportFeedback: (item: unknown) => feedback.push(item),
+      reportProgress: () => undefined,
+      rendererPipeline: null,
+      state: { canvas: { size: { height: 1080, width: 1080 } }, timeline: { durationSeconds: 0 }, values: {} },
+    } as unknown as Parameters<typeof handleFerroPanelAction>[0]);
+    await result;
+    expect(feedback).toEqual([expect.objectContaining({ code: "transparent-export-failed" })]);
+  });
 });
 
 describe("tight crop on base shapes", () => {

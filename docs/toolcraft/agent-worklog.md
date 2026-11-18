@@ -6,9 +6,20 @@ Mode: product
 
 Ferrofluid Lab: a WebGL (Three.js r185) designer for a glossy black ferrofluid object for the Spotify "Strange Attraction" concept. Calm morphing blob, Pool puddle, rhythmic magnetic spikes, audio reactivity, orbit, transparent PNG and seamless video loops.
 
-Active change: ferro-031
+Active change: ferro-032
 
 ## Decision Trail
+
+### ferro-032 — Transparent WebM loop export
+
+- Change ID: ferro-032
+- Entry type: focused
+- Request: "can we have with transparent background? any way that we can do that?" (video loop); user chose "WebM with alpha" over a PNG sequence.
+- Contract note (rule bend, user-requested): the runtime video export always composites the Background colour (`includeBackground: true` in `video-artifact-export.ts`; MP4/AVC has no alpha) and `src/toolcraft` is immutable. Transparent video is therefore a product body action in Backdrop (`look.transparentLoop`, "Export transparent WebM") handled via `actions.onPanelAction`, which renders with the same product export renderer and encodes with mediabunny itself. The proper fix is an upstream runtime option (alpha WebM in Video Export).
+- Changed owner: `ferro-export.ts` (frame drawing extracted to `renderFerroExportFrame` with an optional `view`; `ferroExportRenderer` delegates unchanged), new `ferro-alpha-export.ts` (30 fps over [0, duration) like Export Video so the seam has no duplicate frame; full artboard framing; Video Export resolution Current/4K; VP9 `alpha: "keep"` in WebM; 2.5-16 Mbps; 96 MB cap; busy guard; errors reported as panel feedback), `ferro-sections.ts`, `ferro-params.ts`, `app-composition.tsx`, inventory/pipeline/acceptance row `ferro.transparent-loop`, product checks, e2e download test (asserts `V_VP9` + BlockAdditions).
+- User-visible result: in the :3002 preview a 4 s loop downloaded as a 1.7 MB 1920x1080 WebM; decoded in Chrome at 1 s: corners alpha 0, blob opaque, 3.4k anti-aliased edge pixels, duration 4 s.
+- Verification: `tsc` clean; `npx vitest run src` 771 passed / 9 skipped. Playwright not run (laptop resources).
+- Risks: Risk: VP9 alpha plays in Chrome/Edge/Firefox and imports in tools that read WebM alpha; After Effects and Safari do not show the alpha. Risk: no cancel button; the export runs to completion (about 10 s at 1080p).
 
 ### ferro-031 — Crop covers the whole loop while playing
 

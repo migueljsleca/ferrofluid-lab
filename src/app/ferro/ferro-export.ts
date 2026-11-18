@@ -1,5 +1,6 @@
 import {
   evaluateToolcraftTimelineValues,
+  type ToolcraftProductExportFrameContext,
   type ToolcraftProductExportRenderer,
 } from "@/toolcraft/runtime";
 
@@ -8,6 +9,7 @@ import {
   getReadyFerroEnvelope,
   resolveFerroAudioLevels,
 } from "./ferro-audio";
+import type { FerroViewWindow } from "./ferro-bounds";
 import { getFerroAudioAsset, getFerroSubjectAsset } from "./ferro-media";
 import { getFerroProductFrame } from "./ferro-frame";
 import { getReadyFerroSubject } from "./ferro-subject";
@@ -36,60 +38,81 @@ export function getFerroExportSupersample(
   return factor >= 1 ? factor : 1;
 }
 
+type FerroFrameRenderOptions = ToolcraftProductExportFrameContext & {
+  /** Camera window to draw (null = the full camera frame). Defaults to the product crop. */
+  view?: FerroViewWindow | null;
+};
+
+/**
+ * Draws one ferrofluid frame onto a 2D context with a transparent clear, so
+ * the caller decides the background. Shared by the PNG/video export renderer
+ * and the transparent WebM loop.
+ */
+export async function renderFerroExportFrame({
+  context,
+  frame,
+  pixelRatio,
+  rendererPipeline,
+  signal,
+  state,
+  timeSeconds,
+  view,
+}: FerroFrameRenderOptions): Promise<void> {
+  signal.throwIfAborted();
+  if (!rendererPipeline) {
+    throw new Error("Ferrofluid export requires its registered renderer pipeline.");
+  }
+  const values = evaluateToolcraftTimelineValues(state, timeSeconds);
+  const params = readFerroParams(values);
+  const clock = getFerroLoopClock(timeSeconds, state.timeline.durationSeconds);
+  const asset = getFerroAudioAsset(state.mediaAssets);
+  const audio = resolveFerroAudioLevels({
+    durationSeconds: clock.durationSeconds,
+    envelope: getReadyFerroEnvelope(asset?.resourceRef ?? null),
+    live: getFerroLastLiveLevels(),
+    params,
+    progress: clock.progress,
+    timeSeconds: clock.timeSeconds,
+  });
+  const pixelWidth = Math.max(1, Math.round(frame.width * pixelRatio));
+  const pixelHeight = Math.max(1, Math.round(frame.height * pixelRatio));
+
+  await rendererPipeline.runPass(ferroExportRenderPass, undefined, async () => {
+    const scene = await rendererPipeline.runPass(
+      ferroExportScenePass,
+      { "renderer.export-scene": "ferrofluid-export" },
+      (passContext) =>
+        passContext.getOrCreateResource(
+          ["ferrofluid-export"],
+          () =>
+            new FerroScene({
+              antialias: false,
+              canvas: new OffscreenCanvas(1, 1),
+            }),
+          (owned) => owned.dispose(),
+        ),
+    );
+    signal.throwIfAborted();
+    const maxRenderbuffer = scene.maxTextureSize;
+    const supersample = getFerroExportSupersample(pixelWidth, pixelHeight, maxRenderbuffer);
+    scene.setSubject(getReadyFerroSubject(getFerroSubjectAsset(state.mediaAssets)));
+    scene.update(params, { audio, progress: clock.progress });
+    // Same window of the full camera frame as the product rect the runtime
+    // resolved for this state (tight object crop or full frame).
+    const window = view === undefined ? getFerroProductFrame(state, timeSeconds).view : view;
+    scene.render(pixelWidth * supersample, pixelHeight * supersample, window);
+    context.save();
+    try {
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = "high";
+      context.drawImage(scene.canvas, frame.x, frame.y, frame.width, frame.height);
+    } finally {
+      context.restore();
+    }
+  });
+}
+
 export const ferroExportRenderer: ToolcraftProductExportRenderer = {
   baseFileName: "ferrofluid",
-  async renderFrame({ context, frame, pixelRatio, rendererPipeline, signal, state, timeSeconds }) {
-    signal.throwIfAborted();
-    if (!rendererPipeline) {
-      throw new Error("Ferrofluid export requires its registered renderer pipeline.");
-    }
-    const values = evaluateToolcraftTimelineValues(state, timeSeconds);
-    const params = readFerroParams(values);
-    const clock = getFerroLoopClock(timeSeconds, state.timeline.durationSeconds);
-    const asset = getFerroAudioAsset(state.mediaAssets);
-    const audio = resolveFerroAudioLevels({
-      durationSeconds: clock.durationSeconds,
-      envelope: getReadyFerroEnvelope(asset?.resourceRef ?? null),
-      live: getFerroLastLiveLevels(),
-      params,
-      progress: clock.progress,
-      timeSeconds: clock.timeSeconds,
-    });
-    const pixelWidth = Math.max(1, Math.round(frame.width * pixelRatio));
-    const pixelHeight = Math.max(1, Math.round(frame.height * pixelRatio));
-
-    await rendererPipeline.runPass(ferroExportRenderPass, undefined, async () => {
-      const scene = await rendererPipeline.runPass(
-        ferroExportScenePass,
-        { "renderer.export-scene": "ferrofluid-export" },
-        (passContext) =>
-          passContext.getOrCreateResource(
-            ["ferrofluid-export"],
-            () =>
-              new FerroScene({
-                antialias: false,
-                canvas: new OffscreenCanvas(1, 1),
-              }),
-            (owned) => owned.dispose(),
-          ),
-      );
-      signal.throwIfAborted();
-      const maxRenderbuffer = scene.maxTextureSize;
-      const supersample = getFerroExportSupersample(pixelWidth, pixelHeight, maxRenderbuffer);
-      scene.setSubject(getReadyFerroSubject(getFerroSubjectAsset(state.mediaAssets)));
-      scene.update(params, { audio, progress: clock.progress });
-      // Same window of the full camera frame as the product rect the runtime
-      // resolved for this state (tight object crop or full frame).
-      const { view } = getFerroProductFrame(state, timeSeconds);
-      scene.render(pixelWidth * supersample, pixelHeight * supersample, view);
-      context.save();
-      try {
-        context.imageSmoothingEnabled = true;
-        context.imageSmoothingQuality = "high";
-        context.drawImage(scene.canvas, frame.x, frame.y, frame.width, frame.height);
-      } finally {
-        context.restore();
-      }
-    });
-  },
+  renderFrame: (options) => renderFerroExportFrame(options),
 };
