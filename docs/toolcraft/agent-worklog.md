@@ -6,9 +6,20 @@ Mode: product
 
 Ferrofluid Lab: a WebGL (Three.js r185) designer for a glossy black ferrofluid object for the Spotify "Strange Attraction" concept. Calm morphing blob, Pool puddle, rhythmic magnetic spikes, audio reactivity, orbit, transparent PNG and seamless video loops.
 
-Active change: ferro-032
+Active change: ferro-033
 
 ## Decision Trail
+
+### ferro-033 — Loop downloads move to the footer, plus MP4 for Flora
+
+- Change ID: ferro-033
+- Entry type: focused
+- Request: "move the export webm to the bottom and also add a option to export to flora, that is basically mp4 4k lime yellow as the background".
+- Changed owner: `ferro-alpha-export.ts` renamed to `ferro-loop-export.ts` with fixed recipes: Transparent WebM (VP9 alpha, Video Export resolution, no background) and MP4 for Flora (H.264 MP4, 4K, `#D7FB41` Lime Yellow fill, ignores Background). Both are outline `panelActions` in a new `ferroLoopExportSection` (body section is empty after the runtime split), so they render in the sticky footer above Export PNG / Export MP4; Backdrop keeps only the colour presets.
+- Contract note: the runtime merges every footer `panelActions` control into one control that takes the first control's target (`look.loopExports`); `actions.output` is reserved, so the image/video export acceptance rows now target `T.loopExports` and every footer row covers all four footer actions (`FERRO_FOOTER_ACTIONS`). Same rule bend as ferro-032 (product-owned encode).
+- User-visible result: in the :3002 preview the footer shows Transparent WebM | MP4 for Flora over Export PNG | Export MP4. MP4 for Flora downloaded a 3840x2160, 4 s, 1 MB MP4 in ~6 s; decoded at 1 s the corner is (217,250,63) Lime Yellow and the blob black, with Background off in the panel.
+- Verification: `tsc` clean; `npx vitest run src` 771 passed / 9 skipped. Playwright not run (laptop resources).
+- Risks: Risk: footer order is fixed by the runtime (product footer actions first). Risk: "4K" fits the artboard inside 3840x2160, so a square artboard exports 2160x2160.
 
 ### ferro-032 — Transparent WebM loop export
 

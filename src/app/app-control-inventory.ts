@@ -134,9 +134,9 @@ export const appControlSectionInventory: readonly ToolcraftControlSectionInvento
     entity: "Backdrop colour presets",
     entityId: "backdrop-presets",
     finiteSelectors: [],
-    groupingReason: "One-click Flux V2 colours that switch Background on and set its colour, plus the transparent (no backdrop) loop download.",
+    groupingReason: "One-click Flux V2 colours that switch Background on and set its colour.",
     id: "backdrop",
-    targets: [T.backdrop, T.transparentLoop],
+    targets: [T.backdrop],
     title: "Backdrop",
   },
   {

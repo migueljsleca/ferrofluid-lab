@@ -7,7 +7,7 @@ import { appSchema } from "./app-schema";
 import { FERRO_TARGETS as T } from "./ferro/ferro-params";
 import { FERRO_BACKDROP_ACTIONS } from "./ferro/ferro-presets";
 import { FERRO_BASE_SHAPES } from "./ferro/ferro-base-shape";
-import { FERRO_TRANSPARENT_LOOP_ACTION } from "./ferro/ferro-alpha-export";
+import { FERRO_LOOP_EXPORT_ACTIONS } from "./ferro/ferro-loop-export";
 import { FERRO_RANDOMIZE_ACTION } from "./ferro/ferro-randomize";
 import { FERRO_LOOP_SECONDS } from "./ferro/ferro-timeline";
 
@@ -129,6 +129,9 @@ export const appProductReadiness: ToolcraftProductReadiness = {
 
 const spec = "e2e/product-ferro.spec.ts" as const;
 
+/** Every sticky footer action: the loop downloads plus runtime Export PNG/MP4 share one merged control. */
+const FERRO_FOOTER_ACTIONS = [...FERRO_LOOP_EXPORT_ACTIONS.map(({ value }) => value), "export.png", "export.video"];
+
 function controlRow(
   id: string,
   target: string,
@@ -242,12 +245,12 @@ const ferroAcceptance: readonly ToolcraftComponentAcceptance[] = [
   controlRow("ferro.backdrop", T.backdrop, "actions", "Each backdrop preset turns Background on and changes its colour behind the fluid.", {
     actionCoverage: FERRO_BACKDROP_ACTIONS.map(({ value }) => value),
   }),
-  controlRow("ferro.transparent-loop", T.transparentLoop, "actions", "Export transparent WebM downloads the seamless loop as VP9 WebM with an alpha channel.", {
-    actionCoverage: [FERRO_TRANSPARENT_LOOP_ACTION.value],
-    automatedTestName: "ferro transparent loop downloads a VP9 alpha WebM",
+  controlRow("ferro.loop-exports", T.loopExports, "panelActions", "Transparent WebM downloads the seamless loop as VP9 WebM with alpha; MP4 for Flora downloads it as a 4K MP4 on Lime Yellow.", {
+    actionCoverage: FERRO_FOOTER_ACTIONS,
+    automatedTestName: "ferro loop exports download transparent WebM and Flora MP4",
     evidence: "exported-bytes",
     fixture: "calm blob, Background on",
-    userAction: "Click Export transparent WebM and inspect the downloaded WebM for an alpha track.",
+    userAction: "Click Transparent WebM and MP4 for Flora in the sticky footer and inspect the downloaded videos.",
   }),
   {
     automated: true,
@@ -332,7 +335,7 @@ const ferroAcceptance: readonly ToolcraftComponentAcceptance[] = [
     userAction: "Select 2K, 4K and 8K.",
   },
   {
-    actionCoverage: ["export.png", "export.video"],
+    actionCoverage: FERRO_FOOTER_ACTIONS,
     automated: true,
     automatedTestName: "ferro image export renders the fluid at the selected resolution",
     browser: { budget: "extended-io", file: spec, testName: "browser acceptance: export image" },
@@ -343,7 +346,8 @@ const ferroAcceptance: readonly ToolcraftComponentAcceptance[] = [
     fixture: "calm blob export",
     id: "output.image-export",
     kind: "control",
-    target: "actions.output",
+    // The runtime footer control takes the first footer control's target (the loop exports).
+    target: T.loopExports,
     userAction: "Export PNG and JPG at 2K and inspect decoded pixels.",
   },
   {
@@ -375,7 +379,7 @@ const ferroAcceptance: readonly ToolcraftComponentAcceptance[] = [
     userAction: "Select Current and 4K.",
   },
   {
-    actionCoverage: ["export.png", "export.video"],
+    actionCoverage: FERRO_FOOTER_ACTIONS,
     automated: true,
     automatedTestName: "ferro video export encodes the seamless loop",
     browser: { budget: "extended-io", file: spec, testName: "browser acceptance: export video" },
@@ -386,7 +390,8 @@ const ferroAcceptance: readonly ToolcraftComponentAcceptance[] = [
     fixture: "beat-driven spiky blob loop",
     id: "output.video-export",
     kind: "control",
-    target: "actions.output",
+    // The runtime footer control takes the first footer control's target (the loop exports).
+    target: T.loopExports,
     userAction: "Export a short loop in both formats and inspect packets and decoded frames.",
   },
   {

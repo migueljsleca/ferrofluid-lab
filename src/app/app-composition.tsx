@@ -4,7 +4,7 @@ import {
 } from "@/toolcraft/runtime/react";
 
 import { appSchema } from "./app-schema";
-import { exportFerroTransparentLoop, FERRO_TRANSPARENT_LOOP_ACTION } from "./ferro/ferro-alpha-export";
+import { exportFerroLoop, getFerroLoopRecipe } from "./ferro/ferro-loop-export";
 import { FerroCanvas } from "./ferro/ferro-canvas";
 import { ferroExportRenderer } from "./ferro/ferro-export";
 import { getFerroProductFrame, getFerroSceneRect } from "./ferro/ferro-frame";
@@ -17,9 +17,8 @@ export { getFerroSceneRect };
 
 export function handleFerroPanelAction(context: ToolcraftPanelActionContext): Promise<void> | void {
   const { action, dispatch } = context;
-  if (action.value === FERRO_TRANSPARENT_LOOP_ACTION.value) {
-    return exportFerroTransparentLoop(context);
-  }
+  const loopRecipe = getFerroLoopRecipe(action.value);
+  if (loopRecipe) return exportFerroLoop(context, loopRecipe);
   if (action.value === FERRO_RANDOMIZE_ACTION.value) {
     dispatch({ label: "Randomize", type: "controls.apply", values: getFerroRandomValues() });
     return;

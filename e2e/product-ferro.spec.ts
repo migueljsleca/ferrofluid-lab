@@ -255,17 +255,23 @@ for (const [id, testCase] of Object.entries(controlCases)) {
   });
 }
 
-test("browser acceptance: ferro.transparent-loop", async ({ page }) => {
+test("browser acceptance: ferro.loop-exports", async ({ page }) => {
   await openFerro(page);
-  const downloadPromise = page.waitForEvent("download", { timeout: 120_000 });
-  await page.getByRole("button", { name: "Export transparent WebM", exact: true }).click();
-  const download = await downloadPromise;
-  expect(download.suggestedFilename()).toMatch(/^ferrofluid-transparent-.*\.webm$/);
-  const path = await download.path();
-  const bytes = await import("node:fs/promises").then((fs) => fs.readFile(path));
-  // VP9 track with alpha carried in BlockAdditional elements (Matroska ID 0xA5).
-  expect(bytes.includes(Buffer.from("V_VP9"))).toBe(true);
-  expect(bytes.includes(Buffer.from([0x75, 0xa1]))).toBe(true);
+  const read = async (name: string) => {
+    const downloadPromise = page.waitForEvent("download", { timeout: 180_000 });
+    await page.getByRole("button", { name, exact: true }).click();
+    const download = await downloadPromise;
+    const bytes = await import("node:fs/promises").then(async (fs) => fs.readFile(await download.path()));
+    return { bytes, name: download.suggestedFilename() };
+  };
+  const webm = await read("Transparent WebM");
+  expect(webm.name).toMatch(/^ferrofluid-transparent-.*\.webm$/);
+  // VP9 track with alpha carried in BlockAdditional elements (Matroska ID 0x75A1).
+  expect(webm.bytes.includes(Buffer.from("V_VP9"))).toBe(true);
+  expect(webm.bytes.includes(Buffer.from([0x75, 0xa1]))).toBe(true);
+  const flora = await read("MP4 for Flora");
+  expect(flora.name).toMatch(/^ferrofluid-flora-4k-.*\.mp4$/);
+  expect(flora.bytes.includes(Buffer.from("avc1"))).toBe(true);
 });
 
 test("browser acceptance: ferro.audio-file", async ({ page }) => {

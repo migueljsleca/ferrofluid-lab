@@ -183,7 +183,7 @@ export const FERRO_TARGETS = {
   rimLight: "look.rim",
   grain: "look.grain",
   backdrop: "look.backdrop",
-  transparentLoop: "look.transparentLoop",
+  loopExports: "look.loopExports",
   includeBackground: "export.includeBackground",
   background: "appearance.background",
 } as const;

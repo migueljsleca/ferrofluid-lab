@@ -19,6 +19,7 @@ import {
   ferroDropletsSection,
   ferroFormSection,
   ferroLookSection,
+  ferroLoopExportSection,
   ferroShapeSection,
   ferroSpikesSection,
 } from "./ferro/ferro-sections";
@@ -48,6 +49,7 @@ export const appSchema = defineToolcraft({
           ferroAudioSection,
           ferroCameraSection,
           ferroBackgroundSection,
+          ferroLoopExportSection,
         ],
         title: "Ferrofluid Lab",
       },

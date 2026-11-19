@@ -12,7 +12,7 @@ import {
   FERRO_SHAPE_PRESET_ACTIONS,
 } from "./ferro-presets";
 import { FERRO_BASE_SHAPES } from "./ferro-base-shape";
-import { FERRO_TRANSPARENT_LOOP_ACTION } from "./ferro-alpha-export";
+import { FERRO_LOOP_EXPORT_ACTIONS } from "./ferro-loop-export";
 import { FERRO_RANDOMIZE_ACTION } from "./ferro-randomize";
 
 type Section = {
@@ -566,19 +566,31 @@ export const ferroBackdropSection: Section = {
       target: T.backdrop,
       type: "actions",
     },
-    transparentLoop: {
-      actions: [{ ...FERRO_TRANSPARENT_LOOP_ACTION }],
-      applicability: always,
-      description: "Downloads the loop as a WebM with a transparent background (VP9 alpha). Ignores Background; uses the Video Export resolution.",
-      label: false,
-      performanceReason: "Offline render of every loop frame plus VP9 alpha encode; runs only on click.",
-      performanceRole: "responsiveness",
-      target: T.transparentLoop,
-      type: "actions",
-    },
   },
   id: "backdrop",
   title: "Backdrop",
+};
+
+/**
+ * Fixed-recipe loop downloads. The runtime moves panelActions into the sticky
+ * footer next to Export PNG/MP4; sharing its `actions.output` target keeps the
+ * merged footer control on the runtime's target.
+ */
+export const ferroLoopExportSection: Section = {
+  controls: {
+    loopExports: {
+      actions: FERRO_LOOP_EXPORT_ACTIONS.map((action) => ({ ...action })),
+      applicability: always,
+      description: "Fixed-recipe loop downloads: Transparent WebM (VP9 alpha, Video Export resolution) and MP4 for Flora (4K on Lime Yellow). Both ignore Background.",
+      label: false,
+      performanceReason: "Offline render of every loop frame plus a video encode; runs only on click.",
+      performanceRole: "responsiveness",
+      target: T.loopExports,
+      type: "panelActions",
+    },
+  },
+  id: "loop-export",
+  title: "Loop export",
 };
 
 const wrapSlider = (

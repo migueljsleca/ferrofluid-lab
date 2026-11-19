@@ -104,7 +104,7 @@ export const FERRO_CHANGE_TARGETS = [
   T.fluidColor,
   T.rimColor,
   T.backdrop,
-  T.transparentLoop,
+  T.loopExports,
   T.includeBackground,
   T.background,
   "canvas.infinity",

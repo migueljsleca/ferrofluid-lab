@@ -18,11 +18,15 @@ import { ferroFibonacciDirection, getFerroObjectRect, measureFerroObject } from 
 import { FERRO_BASE_SHAPES, getFerroBaseShapeFactor, getFerroBaseShapeMaxFactor } from "./ferro-base-shape";
 import { FERRO_RANDOMIZE_ACTION, getFerroRandomValues } from "./ferro-randomize";
 import {
+  FERRO_FLORA_BACKGROUND,
+  FERRO_FLORA_LOOP_ACTION,
+  FERRO_LOOP_EXPORT_ACTIONS,
   FERRO_TRANSPARENT_LOOP_ACTION,
-  getFerroAlphaBitrate,
+  getFerroLoopBitrate,
+  getFerroLoopFileName,
   getFerroLoopFrameTimes,
-  getFerroTransparentFileName,
-} from "./ferro-alpha-export";
+  getFerroLoopRecipe,
+} from "./ferro-loop-export";
 import { FERRO_EXPORT_MAX_PIXELS, getFerroExportSupersample } from "./ferro-export";
 import { canFerroCropToObject, getFerroLoopRectFor } from "./ferro-frame";
 import {
@@ -340,7 +344,7 @@ const checks: Record<string, Check> = {
       "#FFFFFF",
     ]);
   },
-  "ferro.transparent-loop": () => {
+  "ferro.loop-exports": () => {
     // One seamless loop: 4 s = 120 frames from 0 to 119/30, the end frame (= frame 0) left out.
     const times = getFerroLoopFrameTimes(4);
     expect(times).toHaveLength(120);
@@ -348,11 +352,30 @@ const checks: Record<string, Check> = {
     expect(times.at(-1)).toBeCloseTo(119 / 30, 9);
     expect(getFerroLoopFrameTimes(4.05)).toHaveLength(122);
     expect(getFerroLoopFrameTimes(0)).toEqual([]);
-    expect(getFerroAlphaBitrate(16, 16)).toBe(2_500_000);
-    expect(getFerroAlphaBitrate(3840, 2160)).toBe(16_000_000);
-    expect(getFerroTransparentFileName(new Date(2026, 10, 18, 9, 5, 7))).toBe("ferrofluid-transparent-20261118-090507.webm");
-    const control = schemaControls.find((item) => item.target === T.transparentLoop) as { actions?: { value: string }[] } | undefined;
-    expect(control?.actions?.map(({ value }) => value)).toEqual([FERRO_TRANSPARENT_LOOP_ACTION.value]);
+    const transparent = getFerroLoopRecipe(FERRO_TRANSPARENT_LOOP_ACTION.value)!;
+    expect(transparent).toMatchObject({ background: null, codec: "vp9", container: "webm", resolution: null });
+    const flora = getFerroLoopRecipe(FERRO_FLORA_LOOP_ACTION.value)!;
+    expect(flora).toMatchObject({ background: "#D7FB41", codec: "avc", container: "mp4", resolution: "4k" });
+    expect(FERRO_FLORA_BACKGROUND).toBe(getFerroBackdropColor("backdrop.lime-yellow"));
+    expect(getFerroLoopRecipe("preset.calm")).toBeNull();
+    expect(getFerroLoopBitrate(16, 16, transparent)).toBe(2_500_000);
+    expect(getFerroLoopBitrate(3840, 2160, transparent)).toBe(16_000_000);
+    expect(getFerroLoopBitrate(7680, 4320, flora)).toBe(24_000_000);
+    const date = new Date(2026, 10, 18, 9, 5, 7);
+    expect(getFerroLoopFileName(transparent, date)).toBe("ferrofluid-transparent-20261118-090507.webm");
+    expect(getFerroLoopFileName(flora, date)).toBe("ferrofluid-flora-4k-20261118-090507.mp4");
+    // Both live in the sticky footer (panelActions) as outline buttons, so Export MP4 stays primary.
+    const control = schemaControls.find((item) => item.target === T.loopExports) as
+      | { actions?: { value: string; variant?: string }[]; type: string }
+      | undefined;
+    expect(control?.type).toBe("panelActions");
+    // The runtime merges every footer action into one control: loop downloads first, then Export PNG/MP4.
+    expect(control?.actions?.map(({ value }) => value)).toEqual([
+      ...FERRO_LOOP_EXPORT_ACTIONS.map(({ value }) => value),
+      "export.png",
+      "export.video",
+    ]);
+    expect(control?.actions?.slice(0, 2).every(({ variant }) => variant === "outline")).toBe(true);
   },
   "stage.orbit": () => {
     expect(readFerroPose({ position: [1, 2, 3], up: [0, 1, 0] }).position).toEqual([1, 2, 3]);
@@ -432,7 +455,7 @@ describe("ferrofluid product behaviour", () => {
   }
 });
 
-describe("transparent loop action", () => {
+describe("loop export actions", () => {
   it("routes to the alpha export and reports a readable error instead of throwing", async () => {
     const feedback: unknown[] = [];
     const result = handleFerroPanelAction({
@@ -444,7 +467,7 @@ describe("transparent loop action", () => {
       state: { canvas: { size: { height: 1080, width: 1080 } }, timeline: { durationSeconds: 0 }, values: {} },
     } as unknown as Parameters<typeof handleFerroPanelAction>[0]);
     await result;
-    expect(feedback).toEqual([expect.objectContaining({ code: "transparent-export-failed" })]);
+    expect(feedback).toEqual([expect.objectContaining({ code: "loop-export-failed" })]);
   });
 });
 
