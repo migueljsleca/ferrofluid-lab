@@ -1,9 +1,15 @@
 import { Outlet, createRootRoute, createRoute } from "@tanstack/react-router";
+import { Analytics } from "@vercel/analytics/react";
 
 import { AppHome } from "./index";
 
 function RootLayout(): React.JSX.Element {
-  return <Outlet />;
+  return (
+    <>
+      <Outlet />
+      <Analytics />
+    </>
+  );
 }
 
 const rootRoute = createRootRoute({
